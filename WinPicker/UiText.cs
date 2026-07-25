@@ -136,6 +136,9 @@ public static class UiText
     public static string CloseAfterSummon => IsJapanese ? "ウィンドウを呼び戻した後、ミニ画面を閉じる" : "Close picker after summoning a window";
     public static string MoveCursorToTray => IsJapanese ? "ショートカット起動時、マウスカーソルをタスクトレイ付近へ移動する" : "Move mouse cursor near the task tray when opened by hotkey";
     public static string PreferExactTrayIcon => IsJapanese ? "可能ならWinPickerのトレイアイコン位置へマウスを移動する" : "Move mouse to the WinPicker tray icon when possible";
+    public static string MoveCursorToTargetCenterAfterIdle => IsJapanese ? "一定期間マウス移動無しで中央に移動する" : "Move the cursor to the target monitor center after mouse inactivity";
+    public static string CursorIdleCenterMinutes => IsJapanese ? "マウス無移動時間（分、1～120）" : "Mouse inactivity time (minutes, 1-120)";
+    public static string InvalidCursorIdleCenterMinutes => IsJapanese ? "マウス無移動時間は1～120分で指定してください。" : "Mouse inactivity time must be between 1 and 120 minutes.";
     public static string KeepPickerFocused => IsJapanese ? "ミニ画面表示中は最前面にしてキー操作を維持する" : "Keep picker topmost and keyboard-controllable";
     public static string ShowWindowThumbnails => IsJapanese ? "リスト表示中はミニ画面内のウィンドウ枠にプレビュー画像を表示する" : "Show window previews in the map when the window list is visible";
     public static string ShowWindowList => IsJapanese ? "右側にウィンドウ名リストを常時表示する" : "Always show the window title list on the right";
@@ -185,6 +188,45 @@ public static class UiText
     public static string HotkeyRegistrationFailed(string label, string hotkey) => IsJapanese
         ? $"{label}ショートカット {hotkey} を登録できません。他のアプリが使用中かもしれません。"
         : $"Could not register {label} hotkey {hotkey}. Another app may already be using it.";
+
+    public static string CheckForUpdates => IsJapanese ? "アップデートを確認" : "Check for updates";
+    public static string CheckForUpdatesOnStartup => IsJapanese ? "起動時に新しいバージョンを確認する" : "Check for a new version at startup";
+    public static string UpdateAvailableBalloonTitle => IsJapanese ? "WinPickerの新しいバージョンがあります" : "A new WinPicker version is available";
+    public static string UpdateAvailableBalloonBody(string latest, string current) => IsJapanese
+        ? $"WinPicker v{AppUpdateService.NormalizeTag(latest)}が公開されています。\n現在のバージョン：v{AppUpdateService.NormalizeTag(current)}"
+        : $"WinPicker v{AppUpdateService.NormalizeTag(latest)} is available.\nCurrent version: v{AppUpdateService.NormalizeTag(current)}";
+    public static string UpdateAvailableTitle => IsJapanese ? "WinPicker アップデート" : "WinPicker Update";
+    public static string UpdateCurrentVersionLabel => IsJapanese ? "現在のバージョン" : "Current version";
+    public static string UpdateLatestVersionLabel => IsJapanese ? "最新バージョン" : "Latest version";
+    public static string UpdateReleaseNameLabel => IsJapanese ? "Release名" : "Release name";
+    public static string UpdatePublishedDateLabel => IsJapanese ? "公開日" : "Published";
+    public static string UpdateReleaseNotesLabel => IsJapanese ? "Release Notes" : "Release notes";
+    public static string UpdateFileNameLabel => IsJapanese ? "ダウンロードファイル" : "Download file";
+    public static string UpdateFileSizeLabel => IsJapanese ? "ファイルサイズ" : "File size";
+    public static string UpdateHashLabel => IsJapanese ? "SHA-256" : "SHA-256";
+    public static string UpdateHashUnavailable => IsJapanese ? "SHA-256ファイルはありません" : "No SHA-256 file is available";
+    public static string UpdateHashWillVerify => IsJapanese ? "ダウンロード後に検証します" : "Will be verified after download";
+    public static string UpdateHashVerified => IsJapanese ? "SHA-256を検証しました。" : "SHA-256 was verified.";
+    public static string UpdateHashMismatch => IsJapanese ? "SHA-256が一致しません。ダウンロードを破棄しました。" : "SHA-256 did not match. The download was discarded.";
+    public static string UpdateDownload => IsJapanese ? "ダウンロード" : "Download";
+    public static string UpdateOpenReleasePage => IsJapanese ? "Releaseページを開く" : "Open release page";
+    public static string UpdateLater => IsJapanese ? "後で" : "Later";
+    public static string UpdateSkipThisVersion => IsJapanese ? "このバージョンは通知しない" : "Do not notify for this version";
+    public static string UpdateNoAsset => IsJapanese ? "対応する配布ファイルがありません" : "No supported distribution asset";
+    public static string UpdateLatestMessage => IsJapanese ? "現在のWinPickerは最新版です。" : "WinPicker is up to date.";
+    public static string UpdateCheckFailed => IsJapanese ? "アップデート情報を取得できませんでした。" : "Unable to retrieve update information.";
+    public static string UpdateDownloadingTitle => IsJapanese ? "アップデートをダウンロード" : "Download update";
+    public static string UpdatePreparingDownload => IsJapanese ? "ダウンロードを準備しています..." : "Preparing download...";
+    public static string UpdateDownloadProgress(string received, string total, int percent) => IsJapanese
+        ? $"{received} / {total}  ({percent}%)"
+        : $"{received} / {total}  ({percent}%)";
+    public static string UpdateDownloadFailed(string detail) => IsJapanese ? $"ダウンロードに失敗しました。\n{detail}" : $"Download failed.\n{detail}";
+    public static string UpdateInvalidDownloadUrl => IsJapanese ? "安全でないダウンロードURLが拒否されました。" : "An unsafe download URL was rejected.";
+    public static string UpdateDownloadCompleteTitle => IsJapanese ? "ダウンロード完了" : "Download complete";
+    public static string UpdateDownloadedMessage => IsJapanese ? "新しいバージョンをダウンロードしました。" : "The new version has been downloaded.";
+    public static string UpdateOpenFolder => IsJapanese ? "フォルダーを開く" : "Open folder";
+    public static string UpdateRunFile => IsJapanese ? "ファイルを実行" : "Run file";
+    public static string Close => IsJapanese ? "閉じる" : "Close";
 
     public static string AboutText(AppSettings settings)
     {

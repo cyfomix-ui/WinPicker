@@ -14,6 +14,8 @@ public sealed class AppSettings
     public string? PopupMonitorDeviceName { get; set; }
     public bool MoveCursorToTrayOnHotkey { get; set; } = true;
     public bool PreferExactTrayIconPosition { get; set; } = true;
+    public bool MoveCursorToTargetCenterAfterIdle { get; set; } = false;
+    public int CursorIdleCenterMinutes { get; set; } = 10;
     public bool KeepPickerFocused { get; set; } = true;
 
     public bool KeepMaximized { get; set; } = true;
@@ -40,6 +42,9 @@ public sealed class AppSettings
     public int MonitorPowerControlDelayMinutes { get; set; } = 5;
     public Dictionary<string, bool> MonitorPowerControlEnabled { get; set; } = new();
     public Dictionary<string, string> MonitorPowerControlIpByMonitor { get; set; } = new();
+    public bool CheckForUpdatesOnStartup { get; set; } = true;
+    public string? SkippedUpdateVersion { get; set; }
+    public DateTime? LastUpdateCheckUtc { get; set; }
     public bool EnableLogging { get; set; } = true;
     public string LogLevel { get; set; } = "Information";
     public bool EnableDetailedLogging { get; set; } = false;

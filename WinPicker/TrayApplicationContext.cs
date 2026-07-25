@@ -16,7 +16,14 @@ public sealed class TrayApplicationContext : ApplicationContext
     private readonly WindowMoveHistory _history = new();
     private readonly WindowMinimizeHistory _minimizeHistory = new();
     private readonly WindowMover _mover;
+    private readonly CursorIdleCenterManager _cursorIdleCenterManager;
     private readonly MonitorScreenSaverManager _monitorScreenSaverManager;
+    private readonly GitHubReleaseService _gitHubReleaseService;
+    private readonly AppUpdateService _appUpdateService;
+    private readonly UpdateDownloadService _updateDownloadService;
+    private readonly SemaphoreSlim _updateCheckGate = new(1, 1);
+    private readonly System.Windows.Forms.Timer _startupUpdateTimer = new();
+    private UpdateCheckResult? _latestAvailableUpdate;
     private MonitorMapForm? _mapForm;
 
     public TrayApplicationContext(AppSettings settings, Logger logger)
@@ -24,6 +31,10 @@ public sealed class TrayApplicationContext : ApplicationContext
         _settings = settings;
         _logger = logger;
         _mover = new WindowMover(settings, logger, _history);
+        _cursorIdleCenterManager = new CursorIdleCenterManager(_settings, _logger, () => _mover.ResolveTargetScreenForDisplay());
+        _gitHubReleaseService = new GitHubReleaseService(logger);
+        _appUpdateService = new AppUpdateService(settings, logger);
+        _updateDownloadService = new UpdateDownloadService(logger);
 
         _notifyIcon = new NotifyIcon
         {
@@ -34,6 +45,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         };
 
         _notifyIcon.MouseClick += OnTrayMouseClick;
+        _notifyIcon.BalloonTipClicked += (_, _) => ShowLatestAvailableUpdate();
 
         _hotKeyWindow = new HotKeyWindow(OnHotKey, _logger);
         _hotKeyWindow.CreateHandle(new CreateParams());
@@ -52,6 +64,15 @@ public sealed class TrayApplicationContext : ApplicationContext
             _logger,
             () => false);
 
+        _startupUpdateTimer.Interval = 1800;
+        _startupUpdateTimer.Tick += async (_, _) =>
+        {
+            _startupUpdateTimer.Stop();
+            try { await CheckForUpdatesAsync(manual: false); }
+            catch (Exception ex) { _logger.Error("Startup update check failed.", ex); }
+        };
+        _startupUpdateTimer.Start();
+
         _logger.Info("WinPicker started.");
     }
 
@@ -63,6 +84,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         var restoreItem = new ToolStripMenuItem(UiText.RestoreLastMove, null, (_, _) => RestoreLastMove());
         var settingsItem = new ToolStripMenuItem(UiText.Settings, null, (_, _) => OpenSettings());
         var aboutItem = new ToolStripMenuItem(UiText.About, null, (_, _) => ShowAbout());
+        var updateItem = new ToolStripMenuItem(UiText.CheckForUpdates, null, async (_, _) => await CheckForUpdatesAsync(manual: true));
         var openLogsItem = new ToolStripMenuItem(UiText.OpenLogsFolder, null, (_, _) => OpenLogsFolder());
         var exitItem = new ToolStripMenuItem(UiText.Exit, null, (_, _) => ExitThread());
 
@@ -71,6 +93,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(settingsItem);
         menu.Items.Add(aboutItem);
+        menu.Items.Add(updateItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(openLogsItem);
         menu.Items.Add(new ToolStripSeparator());
@@ -337,6 +360,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             {
                 RegisterHotKeys();
                 _monitorScreenSaverManager.ApplySettings();
+                _cursorIdleCenterManager.ApplySettings();
                 if (_mapForm is { IsDisposed: false })
                     _mapForm.ApplySettings();
                 _notifyIcon.ShowBalloonTip(1600, UiText.AppTitleWithVersion, UiText.SettingsSaved, ToolTipIcon.Info);
@@ -345,6 +369,86 @@ public sealed class TrayApplicationContext : ApplicationContext
         catch (Exception ex)
         {
             _logger.Error("Failed to open settings.", ex);
+        }
+    }
+
+    private async Task CheckForUpdatesAsync(bool manual)
+    {
+        if (!manual && !_appUpdateService.ShouldCheckAutomatically(DateTime.UtcNow))
+            return;
+        if (!await _updateCheckGate.WaitAsync(0))
+            return;
+
+        try
+        {
+            var release = await _gitHubReleaseService.GetLatestReleaseAsync(CancellationToken.None);
+            if (release is null)
+            {
+                if (manual)
+                    MessageBox.Show(UiText.UpdateCheckFailed, UiText.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            _appUpdateService.MarkChecked(DateTime.UtcNow);
+            var result = _appUpdateService.Evaluate(release);
+            if (result is null)
+            {
+                if (manual)
+                    MessageBox.Show(UiText.UpdateCheckFailed, UiText.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            if (!result.IsUpdateAvailable)
+            {
+                if (manual)
+                    MessageBox.Show(UiText.UpdateLatestMessage, UiText.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            _latestAvailableUpdate = result;
+            if (manual)
+            {
+                ShowUpdateForm(result);
+                return;
+            }
+
+            if (_appUpdateService.IsSkipped(result.Release.TagName))
+                return;
+
+            _notifyIcon.ShowBalloonTip(
+                7000,
+                UiText.UpdateAvailableBalloonTitle,
+                UiText.UpdateAvailableBalloonBody(result.Release.TagName, VersionInfoService.Current.NormalizedVersion),
+                ToolTipIcon.Info);
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("Update check failed.", ex);
+            if (manual)
+                MessageBox.Show(UiText.UpdateCheckFailed, UiText.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        finally
+        {
+            _updateCheckGate.Release();
+        }
+    }
+
+    private void ShowLatestAvailableUpdate()
+    {
+        if (_latestAvailableUpdate is not null)
+            ShowUpdateForm(_latestAvailableUpdate);
+    }
+
+    private void ShowUpdateForm(UpdateCheckResult update)
+    {
+        try
+        {
+            using var form = new UpdateAvailableForm(update, _appUpdateService, _updateDownloadService, _logger);
+            form.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            _logger.Error("Failed to show update form.", ex);
         }
     }
 
@@ -419,7 +523,12 @@ public sealed class TrayApplicationContext : ApplicationContext
     {
         try
         {
+            _startupUpdateTimer.Stop();
+            _startupUpdateTimer.Dispose();
             _modifierChordMouseMover.Dispose();
+            _cursorIdleCenterManager.Dispose();
+            _gitHubReleaseService.Dispose();
+            _updateDownloadService.Dispose();
             NativeMethods.UnregisterHotKey(_hotKeyWindow.Handle, ShowHotkeyId);
             NativeMethods.UnregisterHotKey(_hotKeyWindow.Handle, RestoreHotkeyId);
             NativeMethods.UnregisterHotKey(_hotKeyWindow.Handle, ScreenshotHotkeyId);

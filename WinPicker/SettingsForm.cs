@@ -12,6 +12,8 @@ public sealed class SettingsForm : Form
     private readonly CheckBox _closeAfterSummonCheck = new();
     private readonly CheckBox _moveCursorToTrayCheck = new();
     private readonly CheckBox _preferExactTrayIconCheck = new();
+    private readonly CheckBox _moveCursorToTargetCenterAfterIdleCheck = new();
+    private readonly TextBox _cursorIdleCenterMinutesText = new();
     private readonly CheckBox _keepPickerFocusedCheck = new();
     private readonly CheckBox _showWindowThumbnailsCheck = new();
     private readonly CheckBox _showWindowListCheck = new();
@@ -22,6 +24,7 @@ public sealed class SettingsForm : Form
     private readonly TextBox _monitorScreenSaverIdleMinutesText = new();
     private readonly TextBox _tapoControlUrlText = new();
     private readonly TextBox _monitorPowerControlDelayMinutesText = new();
+    private readonly CheckBox _checkForUpdatesOnStartupCheck = new();
     private readonly CheckBox _enableLoggingCheck = new();
     private readonly ComboBox _logLevelCombo = new();
     private readonly CheckBox _enableDetailedLoggingCheck = new();
@@ -41,7 +44,7 @@ public sealed class SettingsForm : Form
         MinimizeBox = false;
         ShowInTaskbar = false;
         TopMost = true;
-        ClientSize = new Size(660, 984);
+        ClientSize = new Size(660, 1090);
         BackColor = Color.FromArgb(28, 28, 28);
         ForeColor = Color.FromArgb(235, 235, 235);
         Font = new Font("Segoe UI", 9f);
@@ -175,21 +178,38 @@ public sealed class SettingsForm : Form
         SetupTextBox(_summonHeightText, 346, 680, 72);
         Controls.Add(_summonHeightText);
 
+        _checkForUpdatesOnStartupCheck.Text = UiText.CheckForUpdatesOnStartup;
+        _checkForUpdatesOnStartupCheck.AutoSize = true;
+        _checkForUpdatesOnStartupCheck.Location = new Point(18, 716);
+        _checkForUpdatesOnStartupCheck.ForeColor = Color.FromArgb(235, 235, 235);
+        Controls.Add(_checkForUpdatesOnStartupCheck);
+
+        _moveCursorToTargetCenterAfterIdleCheck.Text = UiText.MoveCursorToTargetCenterAfterIdle;
+        _moveCursorToTargetCenterAfterIdleCheck.AutoSize = true;
+        _moveCursorToTargetCenterAfterIdleCheck.Location = new Point(18, 752);
+        _moveCursorToTargetCenterAfterIdleCheck.ForeColor = Color.FromArgb(235, 235, 235);
+        _moveCursorToTargetCenterAfterIdleCheck.CheckedChanged += (_, _) => UpdateCursorIdleCenterEnabled();
+        Controls.Add(_moveCursorToTargetCenterAfterIdleCheck);
+
+        AddLabel(UiText.CursorIdleCenterMinutes, 42, 786);
+        SetupTextBox(_cursorIdleCenterMinutesText, 430, 782, 72);
+        Controls.Add(_cursorIdleCenterMinutesText);
+
         _enableLoggingCheck.Text = UiText.EnableLoggingSetting;
         _enableLoggingCheck.AutoSize = true;
-        _enableLoggingCheck.Location = new Point(18, 728);
+        _enableLoggingCheck.Location = new Point(18, 820);
         _enableLoggingCheck.ForeColor = Color.FromArgb(235, 235, 235);
         _enableLoggingCheck.CheckedChanged += (_, _) => UpdateLoggingEnabled();
         Controls.Add(_enableLoggingCheck);
 
-        AddLabel(UiText.LogLevelSetting, 42, 764);
-        SetupCombo(_logLevelCombo, 160, 758, 180);
+        AddLabel(UiText.LogLevelSetting, 42, 856);
+        SetupCombo(_logLevelCombo, 160, 850, 180);
         _logLevelCombo.Items.AddRange(new object[] { "Trace", "Debug", "Information", "Warning", "Error", "None" });
         Controls.Add(_logLevelCombo);
 
         _enableDetailedLoggingCheck.Text = UiText.EnableDetailedLoggingSetting;
         _enableDetailedLoggingCheck.AutoSize = true;
-        _enableDetailedLoggingCheck.Location = new Point(42, 794);
+        _enableDetailedLoggingCheck.Location = new Point(42, 886);
         _enableDetailedLoggingCheck.ForeColor = Color.FromArgb(235, 235, 235);
         Controls.Add(_enableDetailedLoggingCheck);
 
@@ -197,7 +217,7 @@ public sealed class SettingsForm : Form
         {
             Text = UiText.LogsArchiveHint,
             AutoSize = true,
-            Location = new Point(42, 824),
+            Location = new Point(42, 916),
             ForeColor = Color.FromArgb(170, 170, 170)
         };
         Controls.Add(logHint);
@@ -206,7 +226,7 @@ public sealed class SettingsForm : Form
         {
             Text = UiText.HotkeyExample,
             AutoSize = true,
-            Location = new Point(18, 860),
+            Location = new Point(18, 952),
             ForeColor = Color.FromArgb(170, 170, 170)
         };
         Controls.Add(hint);
@@ -215,7 +235,7 @@ public sealed class SettingsForm : Form
         {
             Text = UiText.Save,
             DialogResult = DialogResult.None,
-            Location = new Point(438, 924),
+            Location = new Point(438, 1028),
             Size = new Size(82, 28),
             BackColor = Color.FromArgb(55, 86, 125),
             ForeColor = Color.White,
@@ -228,7 +248,7 @@ public sealed class SettingsForm : Form
         {
             Text = UiText.Cancel,
             DialogResult = DialogResult.Cancel,
-            Location = new Point(532, 924),
+            Location = new Point(532, 1028),
             Size = new Size(82, 28),
             BackColor = Color.FromArgb(55, 55, 55),
             ForeColor = Color.White,
@@ -276,6 +296,9 @@ public sealed class SettingsForm : Form
         _closeAfterSummonCheck.Checked = _settings.ClosePopupAfterSummon;
         _moveCursorToTrayCheck.Checked = _settings.MoveCursorToTrayOnHotkey;
         _preferExactTrayIconCheck.Checked = _settings.PreferExactTrayIconPosition;
+        _moveCursorToTargetCenterAfterIdleCheck.Checked = _settings.MoveCursorToTargetCenterAfterIdle;
+        _cursorIdleCenterMinutesText.Text = _settings.CursorIdleCenterMinutes.ToString();
+        UpdateCursorIdleCenterEnabled();
         _keepPickerFocusedCheck.Checked = _settings.KeepPickerFocused;
         _showWindowThumbnailsCheck.Checked = _settings.ShowWindowThumbnails;
         _showWindowListCheck.Checked = _settings.ShowWindowList;
@@ -286,6 +309,7 @@ public sealed class SettingsForm : Form
         _monitorScreenSaverIdleMinutesText.Text = _settings.MonitorScreenSaverIdleMinutes.ToString();
         _tapoControlUrlText.Text = _settings.TapoControlUrl;
         _monitorPowerControlDelayMinutesText.Text = _settings.MonitorPowerControlDelayMinutes.ToString();
+        _checkForUpdatesOnStartupCheck.Checked = _settings.CheckForUpdatesOnStartup;
         _enableLoggingCheck.Checked = _settings.EnableLogging;
         _logLevelCombo.SelectedItem = string.IsNullOrWhiteSpace(_settings.LogLevel) ? "Information" : _settings.LogLevel;
         if (_logLevelCombo.SelectedIndex < 0)
@@ -378,6 +402,11 @@ public sealed class SettingsForm : Form
         _summonHeightText.Enabled = enabled;
     }
 
+    private void UpdateCursorIdleCenterEnabled()
+    {
+        _cursorIdleCenterMinutesText.Enabled = _moveCursorToTargetCenterAfterIdleCheck.Checked;
+    }
+
     private void UpdateLoggingEnabled()
     {
         var enabled = _enableLoggingCheck.Checked;
@@ -411,6 +440,13 @@ public sealed class SettingsForm : Form
         if (!int.TryParse(_monitorScreenSaverIdleMinutesText.Text.Trim(), out var monitorSaverIdleMinutes) || monitorSaverIdleMinutes < 1 || monitorSaverIdleMinutes > 240)
         {
             MessageBox.Show(this, "Screen saver idle time must be between 1 and 240 minutes.", "WinPicker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            DialogResult = DialogResult.None;
+            return;
+        }
+
+        if (!int.TryParse(_cursorIdleCenterMinutesText.Text.Trim(), out var cursorIdleCenterMinutes) || cursorIdleCenterMinutes < 1 || cursorIdleCenterMinutes > 120)
+        {
+            MessageBox.Show(this, UiText.InvalidCursorIdleCenterMinutes, UiText.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             DialogResult = DialogResult.None;
             return;
         }
@@ -450,6 +486,8 @@ public sealed class SettingsForm : Form
         _settings.ClosePopupAfterSummon = _closeAfterSummonCheck.Checked;
         _settings.MoveCursorToTrayOnHotkey = _moveCursorToTrayCheck.Checked;
         _settings.PreferExactTrayIconPosition = _preferExactTrayIconCheck.Checked;
+        _settings.MoveCursorToTargetCenterAfterIdle = _moveCursorToTargetCenterAfterIdleCheck.Checked;
+        _settings.CursorIdleCenterMinutes = cursorIdleCenterMinutes;
         _settings.KeepPickerFocused = _keepPickerFocusedCheck.Checked;
         _settings.ShowWindowThumbnails = _showWindowThumbnailsCheck.Checked;
         _settings.ShowWindowList = _showWindowListCheck.Checked;
@@ -460,6 +498,7 @@ public sealed class SettingsForm : Form
         _settings.MonitorScreenSaverIdleMinutes = monitorSaverIdleMinutes;
         _settings.TapoControlUrl = tapoControlUrl.TrimEnd('?', '&');
         _settings.MonitorPowerControlDelayMinutes = powerDelayMinutes;
+        _settings.CheckForUpdatesOnStartup = _checkForUpdatesOnStartupCheck.Checked;
         _settings.EnableLogging = _enableLoggingCheck.Checked;
         _settings.LogLevel = _logLevelCombo.SelectedItem?.ToString() ?? "Information";
         _settings.EnableDetailedLogging = _enableDetailedLoggingCheck.Checked;

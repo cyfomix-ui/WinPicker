@@ -65,6 +65,8 @@ public static class SettingsService
             PopupMonitorDeviceName = null,
             MoveCursorToTrayOnHotkey = true,
             PreferExactTrayIconPosition = true,
+            MoveCursorToTargetCenterAfterIdle = false,
+            CursorIdleCenterMinutes = 10,
             KeepPickerFocused = true,
             KeepMaximized = true,
             RestoreMinimized = true,
@@ -89,6 +91,9 @@ public static class SettingsService
             MonitorPowerControlDelayMinutes = 5,
             MonitorPowerControlEnabled = new Dictionary<string, bool>(),
             MonitorPowerControlIpByMonitor = new Dictionary<string, string>(),
+            CheckForUpdatesOnStartup = true,
+            SkippedUpdateVersion = null,
+            LastUpdateCheckUtc = null,
             UseSummonSize = false,
             SummonWidth = 1920,
             SummonHeight = 1600,
@@ -250,6 +255,9 @@ public static class SettingsService
 
         if (settings.WindowListFontSize < 7.0f || settings.WindowListFontSize > 22.0f)
             settings.WindowListFontSize = 9.0f;
+
+        if (settings.CursorIdleCenterMinutes < 1 || settings.CursorIdleCenterMinutes > 120)
+            settings.CursorIdleCenterMinutes = 10;
 
         if (settings.SummonWidth < 320 || settings.SummonWidth > 16000)
             settings.SummonWidth = 1920;

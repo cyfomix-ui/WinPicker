@@ -1,4 +1,4 @@
-﻿# WinPicker v0.71
+﻿# WinPicker v0.59
 
 ## v0.61
 
@@ -626,7 +626,7 @@ WinPicker\bin\Release\net8.0-windows\win-x64\publish\WinPicker.exe
 - Added cancellation/disposal guards for background media detection.
 
 
-## v0.71
+## v0.73
 
 - Moved low-level keyboard and map outside-click hooks to dedicated background STA threads with their own WinForms message loops.
 - Added orange, click-through shortcut badges (`1`-`9`, `a`-`z`) to the top-right of real desktop windows while the monitor map is open.
@@ -636,7 +636,7 @@ WinPicker\bin\Release\net8.0-windows\win-x64\publish\WinPicker.exe
 - Reduced screen-saver animation timer frequency, made movement elapsed-time based, stopped the Black-mode timer, removed per-bubble `GraphicsPath` creation, and avoided RandomText repainting during its static period.
 - Added `Measure-WinPickerCpu.ps1` for repeatable `Process.TotalProcessorTime` measurements.
 
-### v0.71 thread layout
+### v0.73 thread layout
 
 - Main WinForms UI thread: paints cached thumbnails, handles map UI, and swaps completed bitmaps.
 - Keyboard hook STA thread: owns `WH_KEYBOARD_LL` and its message loop.
@@ -645,3 +645,22 @@ WinPicker\bin\Release\net8.0-windows\win-x64\publish\WinPicker.exe
 - Shortcut-overlay STA thread: one thread owns every orange badge and checks target positions every 350 ms.
 
 Bitmap ownership: the capture worker owns a newly captured bitmap until it posts the result. The map UI thread then owns it, swaps it into `WindowThumbnailCache`, and disposes the prior bitmap. Workers never dispose a bitmap being painted.
+
+## v0.73
+
+- Added asynchronous update checks using the latest published GitHub Release.
+- Added tray notification and a manual `Check for updates` menu command.
+- Added a bilingual dark update details window with release notes and distribution asset information.
+- Added cancellable downloads to the user's Downloads folder using `.download` temporary files and collision-safe names.
+- Added HTTPS/GitHub-host validation, safe file-name handling, and optional SHA-256 verification.
+- Added startup update-check setting, skipped release tag, and 24-hour automatic-check interval.
+
+
+## v0.73
+- 設定に「一定期間マウス移動無しで中央に移動する」を追加しました。
+- 有効時は1～120分（既定10分）のマウス無移動後、移動先モニターの中央へカーソルを移動します。
+- 設定変更は再起動なしで反映されます。
+
+
+## v0.75
+- Fixed a compile error in `CursorIdleCenterManager.cs` caused by unescaped quotation marks in the idle cursor movement log message.
