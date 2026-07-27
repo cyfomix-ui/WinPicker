@@ -1,4 +1,4 @@
-﻿# WinPicker v0.59
+﻿# WinPicker v0.77
 
 ## v0.61
 

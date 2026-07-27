@@ -1,4 +1,4 @@
-# WinPicker v0.75
+# WinPicker v0.77
 
 [English](#english)
 
@@ -8,15 +8,12 @@ WinPicker は、複数モニター上のウィンドウをミニマップから�
 
 ![WinPickerのメインパネル](./_docs/images/MainPanel.png)
 
-## v0.75 の主な更新
+## v0.77 の主な更新
 
-- GitHub Release を利用した非同期アップデート確認を追加しました。
-- トレイ通知と手動の「アップデートを確認」メニューを追加しました。
-- 日本語・英語対応のアップデート詳細、ダウンロード進捗、完了画面を追加しました。
-- Downloads フォルダーへのキャンセル可能なダウンロードに対応しました。
-- GitHub HTTPS URL の検証、安全なファイル名処理、任意の SHA-256 検証を追加しました。
-- 一定時間マウス操作がない場合、指定モニター中央へカーソルを移動する設定を追加しました。
-- アイドル時カーソル移動ログのコンパイルエラーを修正しました。
+- `Win + Alt` の項番キーに対するウィンドウ割り当てを安定化しました。
+- MvSticky の付箋をモニターマップとウィンドウ一覧へ含める設定を追加しました。
+- MvSticky 除外ログの引用符を修正し、Release ビルドのコンパイルエラーを解消しました。
+- アプリケーションのバージョン情報を v0.77 に更新しました。
 
 ## 主な機能
 
@@ -69,15 +66,12 @@ dotnet publish .\WinPicker\WinPicker.csproj -c Release -r win-x64 `
 
 WinPicker is a Windows 11 task-tray utility for selecting windows from a multi-monitor minimap and bringing them to a chosen monitor.
 
-## What's new in v0.75
+## What's new in v0.77
 
-- Added asynchronous update checks through the latest published GitHub Release.
-- Added tray notifications and a manual **Check for updates** command.
-- Added bilingual update details, download progress, and completion windows.
-- Added cancellable downloads to the user's Downloads folder.
-- Added GitHub HTTPS URL validation, safe file-name handling, and optional SHA-256 verification.
-- Added an option to move the cursor to the target monitor center after a configurable idle period.
-- Fixed the idle cursor movement logging compile error.
+- Stabilized window assignments for the `Win + Alt` item shortcuts.
+- Added a setting to include MvSticky notes in the monitor map and window list.
+- Fixed quoting in the MvSticky exclusion log so Release builds compile.
+- Updated the application version metadata to v0.77.
 
 ## Key features
 
