@@ -20,6 +20,7 @@ public sealed class MonitorMapForm : Form
     private readonly WindowMoveHistory _history;
     private readonly WindowMinimizeHistory _minimizeHistory;
     private readonly MonitorScreenSaverManager _monitorScreenSaverManager;
+    private readonly WindowShortcutAssignmentService _shortcutAssignmentService;
     private readonly WindowThumbnailCache _thumbnailCache;
     private LiveThumbnailScheduler? _thumbnailScheduler;
     private WindowShortcutOverlayManager? _shortcutOverlayManager;
@@ -57,7 +58,7 @@ public sealed class MonitorMapForm : Form
     private bool _firstPaintCompleted;
     private string _currentIconToolTipText = string.Empty;
 
-    public MonitorMapForm(AppSettings settings, Logger logger, WindowMoveHistory history, WindowMinimizeHistory minimizeHistory, MonitorScreenSaverManager monitorScreenSaverManager, Action? openSettingsAction = null)
+    public MonitorMapForm(AppSettings settings, Logger logger, WindowMoveHistory history, WindowMinimizeHistory minimizeHistory, MonitorScreenSaverManager monitorScreenSaverManager, WindowShortcutAssignmentService shortcutAssignmentService, Action? openSettingsAction = null)
     {
         logger.Entry("Create monitor map form");
         _settings = settings;
@@ -66,6 +67,7 @@ public sealed class MonitorMapForm : Form
         _history = history;
         _minimizeHistory = minimizeHistory;
         _monitorScreenSaverManager = monitorScreenSaverManager;
+        _shortcutAssignmentService = shortcutAssignmentService;
         _enumerator = new WindowEnumerator(settings, logger);
         _mover = new WindowMover(settings, logger, history);
         _highlighter = new WindowHighlighter(settings, logger);
@@ -381,6 +383,7 @@ public sealed class MonitorMapForm : Form
 
         ClearHover();
         _windows = windows;
+        _shortcutAssignmentService.Update(_windows);
         _thumbnailCache.Prune(_windows.Select(window => window.Handle));
         _selectedIndex = _windows.Count > 0 ? Math.Clamp(_selectedIndex, 0, _windows.Count - 1) : -1;
         _logger.Info($"Enumerated windows: {_windows.Count}");
@@ -978,7 +981,7 @@ public sealed class MonitorMapForm : Form
             var titleHeight = Math.Max(14, (int)Math.Ceiling(listFont.Height * 1.05));
             var processHeight = Math.Max(12, rowRect.Height - titleHeight - 4);
             var charWidth = Math.Max(6.5f, listFont.Size * 0.72f);
-            var itemKey = GetListItemKeyLabel(index);
+            var itemKey = GetListItemKeyLabel(window);
             var keyWidth = Math.Max(22, TextRenderer.MeasureText(itemKey, listFont).Width + 8);
             var keyRect = new Rectangle(rowRect.Left + 6, rowRect.Top + 2, keyWidth, titleHeight);
             var titleRect = new Rectangle(rowRect.Left + 6 + keyWidth, rowRect.Top + 2, Math.Max(1, rowRect.Width - 18 - keyWidth), titleHeight);
@@ -2051,17 +2054,18 @@ public sealed class MonitorMapForm : Form
         }
     }
 
-    public void ToggleWindowByListIndex(int index)
+    public void ToggleWindowByShortcutSlot(int slot)
     {
-        if (index < 0 || index >= _windows.Count)
+        var window = _shortcutAssignmentService.GetWindowBySlot(slot);
+        if (window is null)
         {
             _statusMessage = UiText.NoRestoreHistory;
+            RefreshWindows();
             Invalidate();
             return;
         }
 
-        _selectedIndex = index;
-        var window = _windows[index];
+        _selectedIndex = _windows.FindIndex(item => item.Handle == window.Handle && item.ProcessId == window.ProcessId);
         ClearHover();
 
         _mover.ToggleSummon(window, out var status);
@@ -2078,9 +2082,9 @@ public sealed class MonitorMapForm : Form
         return WindowShortcutKey.TryGetIndex(keyCode, out index);
     }
 
-    private static string GetListItemKeyLabel(int index)
+    private string GetListItemKeyLabel(WindowInfo window)
     {
-        return WindowShortcutKey.GetLabel(index) ?? "?";
+        return _shortcutAssignmentService.GetLabel(window) ?? string.Empty;
     }
 
     private void StartMapSession()
@@ -2131,8 +2135,10 @@ public sealed class MonitorMapForm : Form
             return;
 
         _shortcutOverlayManager?.Update(
-            _windows.Take(WindowShortcutKey.MaximumAssignedWindows)
-                .Select((window, index) => new WindowShortcutOverlayTarget(window.Handle, WindowShortcutKey.GetChordLabel(index)!)));
+            _windows
+                .Select(window => new { Window = window, Label = _shortcutAssignmentService.GetChordLabel(window) })
+                .Where(item => !string.IsNullOrWhiteSpace(item.Label))
+                .Select(item => new WindowShortcutOverlayTarget(item.Window.Handle, item.Label!)));
 
         if (_thumbnailScheduler is null)
             return;

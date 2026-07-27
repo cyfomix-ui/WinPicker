@@ -143,6 +143,8 @@ public static class UiText
     public static string ShowWindowThumbnails => IsJapanese ? "リスト表示中はミニ画面内のウィンドウ枠にプレビュー画像を表示する" : "Show window previews in the map when the window list is visible";
     public static string ShowWindowList => IsJapanese ? "右側にウィンドウ名リストを常時表示する" : "Always show the window title list on the right";
     public static string EnableAltItemHotkeys => IsJapanese ? "Win+Alt+項番キーでリストのウィンドウを移動 / 復元する" : "Use Win+Alt+item key to move / restore list windows";
+    public static string IncludeMvStickyWindows => IsJapanese ? "MvStickyの付箋も対象にする" : "Include MvSticky notes";
+    public static string IncludeMvStickyWindowsHint => IsJapanese ? "オフの場合、MvStickyの付箋はモニターマップとウィンドウ一覧に表示されません。" : "When disabled, MvSticky notes are hidden from the monitor map and window list.";
     public static string EnableMonitorScreenSaver => IsJapanese ? "モニター毎スクリーンセーバーを有効にする" : "Enable per-monitor screen saver";
     public static string MonitorScreenSaverIdleMinutes => IsJapanese ? "セーバー待機時間（分）" : "Saver idle time (minutes)";
     public static string SuppressMonitorScreenSaverWhenMediaVisible => IsJapanese ? "動画 / YouTube らしいウィンドウがあるモニターでは起動しない" : "Do not start saver on monitors with likely video / YouTube windows";

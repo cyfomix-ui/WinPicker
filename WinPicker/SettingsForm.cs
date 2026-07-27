@@ -18,6 +18,7 @@ public sealed class SettingsForm : Form
     private readonly CheckBox _showWindowThumbnailsCheck = new();
     private readonly CheckBox _showWindowListCheck = new();
     private readonly CheckBox _enableAltItemHotkeysCheck = new();
+    private readonly CheckBox _includeMvStickyWindowsCheck = new();
     private readonly CheckBox _enableMonitorScreenSaverCheck = new();
     private readonly CheckBox _suppressMonitorScreenSaverWhenMediaVisibleCheck = new();
     private readonly CheckBox _showMonitorScreenSaverRemainingTimeCheck = new();
@@ -44,7 +45,7 @@ public sealed class SettingsForm : Form
         MinimizeBox = false;
         ShowInTaskbar = false;
         TopMost = true;
-        ClientSize = new Size(660, 1090);
+        ClientSize = new Size(660, 1150);
         BackColor = Color.FromArgb(28, 28, 28);
         ForeColor = Color.FromArgb(235, 235, 235);
         Font = new Font("Segoe UI", 9f);
@@ -195,21 +196,36 @@ public sealed class SettingsForm : Form
         SetupTextBox(_cursorIdleCenterMinutesText, 430, 782, 72);
         Controls.Add(_cursorIdleCenterMinutesText);
 
+        _includeMvStickyWindowsCheck.Text = UiText.IncludeMvStickyWindows;
+        _includeMvStickyWindowsCheck.AutoSize = true;
+        _includeMvStickyWindowsCheck.Location = new Point(18, 820);
+        _includeMvStickyWindowsCheck.ForeColor = Color.FromArgb(235, 235, 235);
+        Controls.Add(_includeMvStickyWindowsCheck);
+
+        var includeMvStickyHint = new Label
+        {
+            Text = UiText.IncludeMvStickyWindowsHint,
+            AutoSize = true,
+            Location = new Point(42, 848),
+            ForeColor = Color.FromArgb(170, 170, 170)
+        };
+        Controls.Add(includeMvStickyHint);
+
         _enableLoggingCheck.Text = UiText.EnableLoggingSetting;
         _enableLoggingCheck.AutoSize = true;
-        _enableLoggingCheck.Location = new Point(18, 820);
+        _enableLoggingCheck.Location = new Point(18, 880);
         _enableLoggingCheck.ForeColor = Color.FromArgb(235, 235, 235);
         _enableLoggingCheck.CheckedChanged += (_, _) => UpdateLoggingEnabled();
         Controls.Add(_enableLoggingCheck);
 
-        AddLabel(UiText.LogLevelSetting, 42, 856);
-        SetupCombo(_logLevelCombo, 160, 850, 180);
+        AddLabel(UiText.LogLevelSetting, 42, 916);
+        SetupCombo(_logLevelCombo, 160, 910, 180);
         _logLevelCombo.Items.AddRange(new object[] { "Trace", "Debug", "Information", "Warning", "Error", "None" });
         Controls.Add(_logLevelCombo);
 
         _enableDetailedLoggingCheck.Text = UiText.EnableDetailedLoggingSetting;
         _enableDetailedLoggingCheck.AutoSize = true;
-        _enableDetailedLoggingCheck.Location = new Point(42, 886);
+        _enableDetailedLoggingCheck.Location = new Point(42, 946);
         _enableDetailedLoggingCheck.ForeColor = Color.FromArgb(235, 235, 235);
         Controls.Add(_enableDetailedLoggingCheck);
 
@@ -217,7 +233,7 @@ public sealed class SettingsForm : Form
         {
             Text = UiText.LogsArchiveHint,
             AutoSize = true,
-            Location = new Point(42, 916),
+            Location = new Point(42, 976),
             ForeColor = Color.FromArgb(170, 170, 170)
         };
         Controls.Add(logHint);
@@ -226,7 +242,7 @@ public sealed class SettingsForm : Form
         {
             Text = UiText.HotkeyExample,
             AutoSize = true,
-            Location = new Point(18, 952),
+            Location = new Point(18, 1012),
             ForeColor = Color.FromArgb(170, 170, 170)
         };
         Controls.Add(hint);
@@ -235,7 +251,7 @@ public sealed class SettingsForm : Form
         {
             Text = UiText.Save,
             DialogResult = DialogResult.None,
-            Location = new Point(438, 1028),
+            Location = new Point(438, 1088),
             Size = new Size(82, 28),
             BackColor = Color.FromArgb(55, 86, 125),
             ForeColor = Color.White,
@@ -248,7 +264,7 @@ public sealed class SettingsForm : Form
         {
             Text = UiText.Cancel,
             DialogResult = DialogResult.Cancel,
-            Location = new Point(532, 1028),
+            Location = new Point(532, 1088),
             Size = new Size(82, 28),
             BackColor = Color.FromArgb(55, 55, 55),
             ForeColor = Color.White,
@@ -303,6 +319,7 @@ public sealed class SettingsForm : Form
         _showWindowThumbnailsCheck.Checked = _settings.ShowWindowThumbnails;
         _showWindowListCheck.Checked = _settings.ShowWindowList;
         _enableAltItemHotkeysCheck.Checked = _settings.EnableAltItemHotkeys;
+        _includeMvStickyWindowsCheck.Checked = _settings.IncludeMvStickyWindows;
         _enableMonitorScreenSaverCheck.Checked = _settings.EnableMonitorScreenSaver;
         _suppressMonitorScreenSaverWhenMediaVisibleCheck.Checked = _settings.SuppressMonitorScreenSaverWhenMediaVisible;
         _showMonitorScreenSaverRemainingTimeCheck.Checked = _settings.ShowMonitorScreenSaverRemainingTime;
@@ -492,6 +509,7 @@ public sealed class SettingsForm : Form
         _settings.ShowWindowThumbnails = _showWindowThumbnailsCheck.Checked;
         _settings.ShowWindowList = _showWindowListCheck.Checked;
         _settings.EnableAltItemHotkeys = _enableAltItemHotkeysCheck.Checked;
+        _settings.IncludeMvStickyWindows = _includeMvStickyWindowsCheck.Checked;
         _settings.EnableMonitorScreenSaver = _enableMonitorScreenSaverCheck.Checked;
         _settings.SuppressMonitorScreenSaverWhenMediaVisible = _suppressMonitorScreenSaverWhenMediaVisibleCheck.Checked;
         _settings.ShowMonitorScreenSaverRemainingTime = _showMonitorScreenSaverRemainingTimeCheck.Checked;

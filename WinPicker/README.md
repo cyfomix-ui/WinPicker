@@ -1,4 +1,4 @@
-﻿# WinPicker v0.75
+﻿# WinPicker v0.59
 
 ## v0.61
 
@@ -662,5 +662,9 @@ Bitmap ownership: the capture worker owns a newly captured bitmap until it posts
 - 設定変更は再起動なしで反映されます。
 
 
-## v0.75
+## v0.76
 - Fixed a compile error in `CursorIdleCenterManager.cs` caused by unescaped quotation marks in the idle cursor movement log message.
+
+
+## v0.77
+- Fixed the escaped quotes in the detailed MvSticky exclusion log so the Release build compiles.

@@ -15,6 +15,7 @@ public sealed class TrayApplicationContext : ApplicationContext
     private readonly ModifierChordMouseMover _modifierChordMouseMover;
     private readonly WindowMoveHistory _history = new();
     private readonly WindowMinimizeHistory _minimizeHistory = new();
+    private readonly WindowShortcutAssignmentService _shortcutAssignmentService;
     private readonly WindowMover _mover;
     private readonly CursorIdleCenterManager _cursorIdleCenterManager;
     private readonly MonitorScreenSaverManager _monitorScreenSaverManager;
@@ -31,6 +32,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         _settings = settings;
         _logger = logger;
         _mover = new WindowMover(settings, logger, _history);
+        _shortcutAssignmentService = new WindowShortcutAssignmentService(logger);
         _cursorIdleCenterManager = new CursorIdleCenterManager(_settings, _logger, () => _mover.ResolveTargetScreenForDisplay());
         _gitHubReleaseService = new GitHubReleaseService(logger);
         _appUpdateService = new AppUpdateService(settings, logger);
@@ -173,7 +175,7 @@ public sealed class TrayApplicationContext : ApplicationContext
                 return;
             }
 
-            _mapForm = new MonitorMapForm(_settings, _logger, _history, _minimizeHistory, _monitorScreenSaverManager, OpenSettings);
+            _mapForm = new MonitorMapForm(_settings, _logger, _history, _minimizeHistory, _monitorScreenSaverManager, _shortcutAssignmentService, OpenSettings);
             _mapForm.FormClosed += (_, _) => _mapForm = null;
 
             var placement = _settings.PopupPlacementMode ?? "Cursor";
@@ -245,7 +247,7 @@ public sealed class TrayApplicationContext : ApplicationContext
                 _mapForm.BeginInvoke(new Action(() =>
                 {
                     if (_mapForm is { IsDisposed: false })
-                        _mapForm.ToggleWindowByListIndex(index);
+                        _mapForm.ToggleWindowByShortcutSlot(index);
                 }));
             }
         }
@@ -534,6 +536,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             NativeMethods.UnregisterHotKey(_hotKeyWindow.Handle, ScreenshotHotkeyId);
             _hotKeyWindow.DestroyHandle();
             _mapForm?.Close();
+            _shortcutAssignmentService.Clear();
             _notifyIcon.Visible = false;
             _notifyIcon.Dispose();
             _logger.Info("WinPicker exited.");

@@ -136,6 +136,7 @@ public sealed class WindowEnumerator
         {
             Handle = hWnd,
             Title = title,
+            ProcessId = processId,
             ProcessName = processName,
             ClassName = className,
             Bounds = bounds,
@@ -172,6 +173,12 @@ public sealed class WindowEnumerator
             return null;
 
         var processName = GetProcessName(processId);
+        if (!_settings.IncludeMvStickyWindows && IsMvStickyWindow(processName, className, title))
+        {
+            _logger.Debug($"Excluded MvSticky window. hwnd=0x{hWnd.ToInt64():X} pid={processId} class=\"{className}\"");
+            return null;
+        }
+
         var isElevated = IsProcessElevated(processId);
         if (IsExcluded(processName, title))
             return null;
@@ -195,6 +202,7 @@ public sealed class WindowEnumerator
         {
             Handle = hWnd,
             Title = title,
+            ProcessId = processId,
             ProcessName = processName,
             ClassName = className,
             Bounds = bounds,
@@ -206,6 +214,14 @@ public sealed class WindowEnumerator
         };
     }
 
+
+    private static bool IsMvStickyWindow(string processName, string className, string title)
+    {
+        // Process identity is the primary signal. Do not exclude another application merely
+        // because its title happens to contain the word MvSticky.
+        var normalizedProcessName = Path.GetFileNameWithoutExtension(processName ?? string.Empty);
+        return string.Equals(normalizedProcessName, "MvSticky", StringComparison.OrdinalIgnoreCase);
+    }
 
     private bool IsProcessElevated(int processId)
     {

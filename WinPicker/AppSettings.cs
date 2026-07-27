@@ -31,6 +31,7 @@ public sealed class AppSettings
     public bool ShowWindowTitlesInMap { get; set; } = false;
     public bool ShowWindowList { get; set; } = true;
     public bool EnableAltItemHotkeys { get; set; } = false;
+    public bool IncludeMvStickyWindows { get; set; } = false;
     public bool EnableMonitorScreenSaver { get; set; } = false;
     public bool SuppressMonitorScreenSaverWhenMediaVisible { get; set; } = true;
     public bool ShowMonitorScreenSaverRemainingTime { get; set; } = false;

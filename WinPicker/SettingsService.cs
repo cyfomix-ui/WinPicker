@@ -81,6 +81,7 @@ public static class SettingsService
             ShowWindowTitlesInMap = false,
             ShowWindowList = true,
             EnableAltItemHotkeys = false,
+            IncludeMvStickyWindows = false,
             EnableMonitorScreenSaver = false,
             SuppressMonitorScreenSaverWhenMediaVisible = true,
             MonitorScreenSaverIdleMinutes = 5,
