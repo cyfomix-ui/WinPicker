@@ -44,6 +44,7 @@ public static class UiText
     public static string TooltipSaveLayout => IsJapanese ? "ジオメトリを保存" : "Save layout";
     public static string TooltipRestoreLayout => IsJapanese ? "ジオメトリを復元" : "Restore layout";
     public static string TooltipScreenshot => IsJapanese ? "全画面キャプチャ" : "Capture all screens";
+    public static string TooltipMonitorList => IsJapanese ? "モニター一覧に切替 / ウィンドウ一覧へ戻す" : "Toggle monitor list / window list";
     public static string TooltipSettings => IsJapanese ? "設定を開く" : "Open settings";
 
     public static string HeaderInstruction => IsJapanese
@@ -66,6 +67,9 @@ public static class UiText
     public static string SaverDismissedAndPowerOnSent(int monitorNumber) => IsJapanese
         ? $"モニター {monitorNumber}: セーバーを解除し、電源Onを送信しました。"
         : $"Monitor {monitorNumber}: saver dismissed and power-on sent.";
+    public static string SaverDismissed(int monitorNumber) => IsJapanese
+        ? $"モニター {monitorNumber}: セーバーを解除しました。"
+        : $"Monitor {monitorNumber}: saver dismissed.";
     public static string InvalidIpAddress => IsJapanese ? "有効なIPv4またはIPv6アドレスを入力してください。" : "Enter a valid IPv4 or IPv6 address.";
     public static string MonitorPowerOffCountdown(DateTime now, int minutes, int seconds) => IsJapanese
         ? $"{now:HH:mm}  モニターOffまで {minutes}:{seconds:00}"
@@ -85,6 +89,15 @@ public static class UiText
     public static string TargetTag => IsJapanese ? "対象" : "TARGET";
     public static string PrimaryTag => IsJapanese ? "メイン" : "PRIMARY";
     public static string WindowsListHeader(int count) => IsJapanese ? $"ウィンドウ ({count})" : $"Windows ({count})";
+    public static string MonitorListHeader(int count) => IsJapanese ? $"モニター ({count})" : $"Monitors ({count})";
+    public static string WindowListShown => IsJapanese ? "ウィンドウ一覧を表示" : "Window list shown";
+    public static string MonitorListShown => IsJapanese ? "モニター一覧を表示" : "Monitor list shown";
+    public static string MonitorGridPowerHeader => IsJapanese ? "電源" : "Power";
+    public static string MonitorGridNameHeader => IsJapanese ? "モニター" : "Monitor";
+    public static string MonitorGridControlHeader => IsJapanese ? "制御" : "Ctrl";
+    public static string MonitorGridIpHeader => IsJapanese ? "IP" : "IP";
+    public static string MonitorGridRemainingHeader => IsJapanese ? "残り" : "Remain";
+    public static string MonitorGridSaverHeader => IsJapanese ? "セーバー" : "Saver";
     public static string SetThisMonitorAsTarget => IsJapanese ? "このモニターに移動" : "Move to this monitor";
     public static string MinimizeThisApp => IsJapanese ? "このアプリを最小化" : "Minimize this app";
     public static string RestoreThisApp => IsJapanese ? "このアプリを元に戻す" : "Restore this app";
@@ -166,8 +179,7 @@ public static class UiText
     public static string MonitorPowerControlStatus(int monitorNumber, bool enabled, string ip) => IsJapanese
         ? $"モニター{monitorNumber}: 電源制御={(enabled ? "有効" : "無効")} / IP={ip}"
         : $"Monitor {monitorNumber}: power control={(enabled ? "enabled" : "disabled")} / IP={ip}";
-    public static string ManualMonitorPowerOn => IsJapanese ? "このモニターの電源をOnする" : "Turn this monitor power on";
-    public static string ManualMonitorPowerOff => IsJapanese ? "このモニターの電源をOffする" : "Turn this monitor power off";
+    public static string MonitorPowerState => IsJapanese ? "モニター電源状態" : "Monitor power state";
     public static string ManualMonitorPowerRequested(int monitorNumber, string state) => IsJapanese
         ? $"モニター{monitorNumber}: 電源{(state.Equals("on", StringComparison.OrdinalIgnoreCase) ? "On" : "Off")}を要求しました"
         : $"Monitor {monitorNumber}: power {(state.Equals("on", StringComparison.OrdinalIgnoreCase) ? "on" : "off")} requested";

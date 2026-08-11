@@ -1,45 +1,80 @@
-# WinPicker v0.77
+# WinPicker v0.91
 
-[English](#english)
+[English README](README.en.md)
 
-## 日本語
+WinPicker は、複数モニター上のウィンドウを見渡し、目的のモニターへ素早く呼び戻すための Windows 11 用タスクトレイユーティリティです。モニターマップには各ウィンドウの位置とプレビューが表示され、マップまたは右側の一覧から移動対象を選べます。
 
-WinPicker は、複数モニター上のウィンドウをミニマップから選択し、指定したモニターへ呼び戻せる Windows 11 用タスクトレイユーティリティです。
+![WinPicker のメインパネル](_docs/images/MainPanel.png)
 
-![WinPickerのメインパネル](./_docs/images/MainPanel.png)
+## v0.91 の主な更新
 
-## v0.77 の主な更新
+v0.77 以降、モニター管理機能を中心に更新しました。
 
-- `Win + Alt` の項番キーに対するウィンドウ割り当てを安定化しました。
-- MvSticky の付箋をモニターマップとウィンドウ一覧へ含める設定を追加しました。
-- MvSticky 除外ログの引用符を修正し、Release ビルドのコンパイルエラーを解消しました。
-- アプリケーションのバージョン情報を v0.77 に更新しました。
+- 右側パネルを「ウィンドウ一覧」と「モニター一覧」で切り替えられるようになりました。
+- モニター一覧に電源状態、モニター番号、自動電源制御、Tapo IP、セーバー開始までの時間、セーバー種別を表示します。
+- モニター一覧は横スクロール、スクロールバーのドラッグ、行のホバー連動に対応しました。
+- モニターマップまたはモニター一覧の行をダブルクリックすると、Tapo の電源を手動で On / Off できます。
+- モニター内の識別表示に、モニター名、Tapo IP、`Saver:` 残り時間を集約しました。
+- `Saver:` の残り時間は、10 分以下で黄色、3 分以下でピンク、それ以外は白で表示します。
+- 高 DPI 環境で文字が欠けにくいよう、ウィンドウ一覧とモニター一覧の行高を調整しました。
+- 自動 Tapo On / Off は、対象モニターの「電源制御を有効にする」が有効な場合だけ実行されます。手動操作はこの設定に依存しません。
+
+変更の詳細は [`_docs`](./_docs/) のバージョン別変更記録を参照してください。
 
 ## 主な機能
 
-- `Win + Alt + Space` でピッカーを表示・非表示
-- `Win + Alt + Z` で直前のウィンドウ移動を復元
-- `Win + Alt + P` で全モニターのスクリーンショットを保存
-- ミニマップと右側一覧からウィンドウを選択して移動
-- `Win + Alt + 1`～`9` / `A`～`Z` で一覧のウィンドウを直接操作
+- モニターとウィンドウを俯瞰できるダークテーマのミニマップ
+- マップまたは一覧から選んだウィンドウを指定モニターへ移動
+- ウィンドウのプレビュー、タイトル、プロセス名、最小化状態を表示
 - ウィンドウ位置とデスクトップアイコン配置の保存・復元
-- モニター別スクリーンセーバー、最小化・復元、Tapo 電源制御
-- GitHub Release のアップデート確認、ダウンロード、SHA-256 検証
-- 日本語 Windows では日本語、それ以外では英語 UI
+- 全モニターのスクリーンショット保存
+- モニター別スクリーンセーバーと、メディア表示中の抑制設定
+- TapoCtrl と連携したモニター電源の自動・手動制御
+- MvSticky の付箋を表示対象へ含める設定
+- GitHub Releases の更新確認、ダウンロード、SHA-256 検証
+- 日本語 Windows では日本語、それ以外では英語の UI
+
+## 基本操作
+
+WinPicker を起動するとタスクトレイに常駐します。トレイアイコンを左クリックするか、表示ホットキーでピッカーを開きます。
+
+| 操作 | 既定のキー / マウス操作 |
+|---|---|
+| ピッカーを表示・非表示 | `Win + Alt + Space` |
+| 直前のウィンドウ移動を元に戻す | `Win + Alt + Z` |
+| 全モニターのスクリーンショットを保存 | `Win + Alt + P` |
+| 一覧項目を直接選択 | `Win + Alt + 1`～`9` / `A`～`Z`（設定で有効化） |
+| 選択ウィンドウを呼び戻す | `Enter` または左クリック |
+| 選択を移動 | `Tab` / `Shift + Tab` / 矢印キー |
+| 一覧を再読み込み | `F5` |
+| ピッカーを閉じる | `Esc` |
+| 移動先モニターを指定 | モニターを右クリック |
+| モニターの電源を切り替える | IP 設定済みモニターまたはモニター一覧行をダブルクリック |
+| モニター一覧を横スクロール | `Shift + マウスホイール` または下部スクロールバー |
+
+ホットキー、表示位置、移動先モニター、ピッカーの動作などは、トレイメニューの「設定」から変更できます。
 
 ## 必要環境
 
 - Windows 11
-- .NET 8
-- ビルドする場合は Visual Studio 2022 または .NET 8 SDK
+- 配布版: 自己完結型のため .NET ランタイムの別途インストールは不要
+- ソースからビルド: .NET 8 SDK、または Visual Studio 2022 の「.NET デスクトップ開発」ワークロード
+
+## ダウンロード
+
+最新版は [GitHub Releases](https://github.com/cyfomix-ui/WinPicker/releases/latest) からダウンロードできます。
+
+配布 ZIP を展開し、`WinPicker.exe` を実行してください。初回起動時や Windows SmartScreen の表示内容は、実行前に発行元とダウンロード元を確認してください。
 
 ## ビルド
+
+Release ビルド:
 
 ```powershell
 dotnet build .\WinPicker.sln -c Release
 ```
 
-自己完結型の単一 EXE を発行する場合:
+自己完結型の単一 EXE を発行:
 
 ```powershell
 dotnet publish .\WinPicker\WinPicker.csproj -c Release -r win-x64 `
@@ -50,41 +85,21 @@ dotnet publish .\WinPicker\WinPicker.csproj -c Release -r win-x64 `
   /p:EnableCompressionInSingleFile=true
 ```
 
-設定とログは `%APPDATA%\Cyfomix\WinPicker` に保存されます。
-
-## ダウンロード
-
-最新版は [GitHub Releases](https://github.com/cyfomix-ui/WinPicker/releases/latest) からダウンロードできます。
-
-詳しい操作方法と変更履歴は [WinPicker/README.md](WinPicker/README.md) を参照してください。
+`Build.ps1 -NoRun` でも発行できます。設定とログは `%APPDATA%\Cyfomix\WinPicker` に保存されます。
 
 ## TapoCtrl 連携
 
-モニター電源制御には [TapoCtrl](https://github.com/cyfomix-ui/TapoCtrl) の HTTP API を利用できます。API には認証がないため、信頼できる LAN 以外へ直接公開しないでください。
+モニター電源制御には [TapoCtrl](https://github.com/cyfomix-ui/TapoCtrl) の HTTP API を利用できます。設定画面で制御 URL を指定し、モニターの右クリックメニューから対象 IP と自動電源制御を設定してください。
 
-## English
+TapoCtrl API には認証がないため、信頼できる LAN 内でのみ使用し、インターネットへ直接公開しないでください。
 
-WinPicker is a Windows 11 task-tray utility for selecting windows from a multi-monitor minimap and bringing them to a chosen monitor.
+## 注意事項
 
-## What's new in v0.77
+- ウィンドウのプレビューは Windows API によるベストエフォートです。GPU 描画、動画、保護されたウィンドウなどは黒く表示されたり、更新されない場合があります。
+- 管理者権限で動作するウィンドウの移動には、WinPicker も管理者として実行する必要がある場合があります。
+- フルスクリーンゲームや特殊なウィンドウは移動できない場合があります。
+- デスクトップアイコン配置の復元は Windows Explorer の内部状態に依存するため、ベストエフォートです。
 
-- Stabilized window assignments for the `Win + Alt` item shortcuts.
-- Added a setting to include MvSticky notes in the monitor map and window list.
-- Fixed quoting in the MvSticky exclusion log so Release builds compile.
-- Updated the application version metadata to v0.77.
+## ライセンス
 
-## Key features
-
-- Show or hide the picker with `Win + Alt + Space`
-- Restore the previous move with `Win + Alt + Z`
-- Capture all monitors with `Win + Alt + P`
-- Select and move windows from the minimap or window list
-- Directly select listed windows with `Win + Alt + 1`–`9` / `A`–`Z`
-- Save and restore window geometry and desktop icon layouts
-- Per-monitor screen savers, minimize/restore, and Tapo power control
-- GitHub Release update checks, downloads, and SHA-256 verification
-- Japanese UI on Japanese Windows and English UI elsewhere
-
-Download the latest build from [GitHub Releases](https://github.com/cyfomix-ui/WinPicker/releases/latest).
-
-See [WinPicker/README.md](WinPicker/README.md) for detailed controls, settings, and change history. See [ASSETS_LICENSE.md](ASSETS_LICENSE.md) for bundled asset terms.
+ソースコードとブランド素材では利用条件が異なります。詳細は [ASSETS_LICENSE.md](ASSETS_LICENSE.md) を参照してください。
