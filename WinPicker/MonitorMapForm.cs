@@ -38,6 +38,7 @@ public sealed class MonitorMapForm : Form
     private readonly List<MappedWindow> _mappedWindows = new();
     private readonly List<MappedMonitor> _mappedMonitors = new();
     private readonly List<MappedListItem> _mappedListItems = new();
+    private readonly List<MappedMonitorListItem> _mappedMonitorListItems = new();
     private readonly Dictionary<string, SaverVisualState> _lastSaverVisualStates = new(StringComparer.OrdinalIgnoreCase);
 
     private List<WindowInfo> _windows = new();
@@ -47,15 +48,24 @@ public sealed class MonitorMapForm : Form
     private Rectangle _saveGeometryButtonBounds = Rectangle.Empty;
     private Rectangle _restoreGeometryButtonBounds = Rectangle.Empty;
     private Rectangle _captureButtonBounds = Rectangle.Empty;
+    private Rectangle _monitorListButtonBounds = Rectangle.Empty;
+    private Rectangle _monitorListHorizontalTrackBounds = Rectangle.Empty;
+    private Rectangle _monitorListHorizontalThumbBounds = Rectangle.Empty;
     private Rectangle _settingsButtonBounds = Rectangle.Empty;
     private float _scale = 1.0f;
     private int _selectedIndex = -1;
+    private int _selectedMonitorListIndex = -1;
     private IntPtr _hoveredHandle = IntPtr.Zero;
     private int _listScrollOffset;
+    private int _monitorListHorizontalOffset;
     private string _statusMessage = UiText.InitialStatus;
     private bool _contextMenuOpen;
     private bool _modalDialogOpen;
     private bool _firstPaintCompleted;
+    private bool _showMonitorList;
+    private bool _monitorListHorizontalDragging;
+    private int _monitorListHorizontalDragStartX;
+    private int _monitorListHorizontalDragStartOffset;
     private string _currentIconToolTipText = string.Empty;
 
     public MonitorMapForm(AppSettings settings, Logger logger, WindowMoveHistory history, WindowMinimizeHistory minimizeHistory, MonitorScreenSaverManager monitorScreenSaverManager, WindowShortcutAssignmentService shortcutAssignmentService, Action? openSettingsAction = null)
@@ -133,16 +143,27 @@ public sealed class MonitorMapForm : Form
             }));
         };
         MouseClick += OnMouseClick;
+        MouseDown += OnMouseDown;
+        MouseUp += OnMouseUp;
         MouseMove += OnMouseMove;
         MouseDoubleClick += OnMouseDoubleClick;
         MouseWheel += OnMouseWheel;
-        MouseLeave += (_, _) => ClearHover();
+        MouseLeave += (_, _) =>
+        {
+            ClearHover();
+            if (_selectedMonitorListIndex >= 0)
+            {
+                _selectedMonitorListIndex = -1;
+                Invalidate();
+            }
+        };
         KeyDown += OnKeyDown;
 
         // Refresh saver visuals only when their displayed state actually changes.
         // The timer remains stopped while the monitor screen saver feature is disabled.
         _saverStateRefreshTimer.Interval = 1000;
         _saverStateRefreshTimer.Tick += (_, _) => RefreshSaverVisualStateSafely();
+        _monitorScreenSaverManager.PowerStateChanged += OnMonitorPowerStateChanged;
         UpdateSaverStateRefreshTimer();
     }
 
@@ -251,34 +272,12 @@ public sealed class MonitorMapForm : Form
             return;
         }
 
-        if (includeMonitorBody)
-        {
-            // Saver activation changes the hatch overlay, so repaint the monitor and label bands.
-            var fullRect = Rectangle.Inflate(monitor.MapBounds, 3, MonitorLabelBand + 8);
-            fullRect.Intersect(ClientRectangle);
-            if (!fullRect.IsEmpty)
-                Invalidate(fullRect);
-            return;
-        }
-
-        // Countdown text changes once per second; repaint only the outside label bands.
-        var topLabel = new Rectangle(
-            monitor.MapBounds.Left - 3,
-            monitor.MapBounds.Top - MonitorLabelBand - 8,
-            monitor.MapBounds.Width + 6,
-            MonitorLabelBand + 8);
-        var bottomLabel = new Rectangle(
-            monitor.MapBounds.Left - 3,
-            monitor.MapBounds.Bottom,
-            monitor.MapBounds.Width + 6,
-            MonitorLabelBand + 8);
-
-        topLabel.Intersect(ClientRectangle);
-        bottomLabel.Intersect(ClientRectangle);
-        if (!topLabel.IsEmpty)
-            Invalidate(topLabel);
-        if (!bottomLabel.IsEmpty)
-            Invalidate(bottomLabel);
+        // The saver countdown is now shown inside the monitor overlay label,
+        // so even per-second countdown updates must repaint part of the monitor body.
+        var fullRect = Rectangle.Inflate(monitor.MapBounds, 5, 5);
+        fullRect.Intersect(ClientRectangle);
+        if (!fullRect.IsEmpty)
+            Invalidate(fullRect);
     }
 
     private static long? ToDisplaySeconds(TimeSpan? value)
@@ -456,6 +455,7 @@ public sealed class MonitorMapForm : Form
         _thumbnailCache.Dispose();
         _iconToolTip.Dispose();
         _outsideClickCloser?.Dispose();
+        _monitorScreenSaverManager.PowerStateChanged -= OnMonitorPowerStateChanged;
         _saverStateRefreshTimer.Stop();
         _saverStateRefreshTimer.Dispose();
         _headerLogo?.Dispose();
@@ -475,7 +475,8 @@ public sealed class MonitorMapForm : Form
         DrawMonitors(g);
         DrawWindows(g);
         DrawActiveSaverOverlays(g);
-        DrawWindowList(g);
+        DrawMonitorIdentityOverlays(g);
+        DrawSideList(g);
         DrawFooter(g);
 
         if (!_firstPaintCompleted)
@@ -572,21 +573,10 @@ public sealed class MonitorMapForm : Form
             ClientSize.Width - MarginSize * 2,
             ClientSize.Height - HeaderHeight - FooterHeight - MarginSize * 2);
 
-        // v0.9: keep monitor labels outside the monitor rectangles.
-        // The top/bottom label bands prevent the labels from covering window thumbnails.
-        if (available.Height > 240)
-        {
-            available = new Rectangle(
-                available.Left,
-                available.Top + MonitorLabelBand,
-                available.Width,
-                Math.Max(1, available.Height - MonitorLabelBand * 2));
-        }
-
         _listBounds = Rectangle.Empty;
         if (_settings.ShowWindowList && available.Width > 620)
         {
-            var listWidth = Math.Clamp(_settings.WindowListWidth, 190, Math.Max(190, available.Width / 2));
+            var listWidth = Math.Clamp(_settings.WindowListWidth + 30, 220, Math.Max(220, available.Width / 2));
             _listBounds = new Rectangle(available.Right - listWidth, available.Top, listWidth, available.Height);
             available = new Rectangle(available.Left, available.Top, Math.Max(1, available.Width - listWidth - Gap), available.Height);
         }
@@ -619,9 +609,12 @@ public sealed class MonitorMapForm : Form
             var screenRect = ToMapRect(screen.Bounds);
             var isTarget = IsTargetScreen(i, screen);
             var isPrimary = Screen.PrimaryScreen?.DeviceName == screen.DeviceName;
+            var isMonitorListSelected = _showMonitorList && i == _selectedMonitorListIndex;
 
             using var fillBrush = new SolidBrush(isTarget ? Color.FromArgb(38, 67, 95) : Color.FromArgb(42, 42, 42));
-            using var borderPen = new Pen(isTarget ? Color.FromArgb(80, 180, 255) : Color.FromArgb(95, 95, 95), isTarget ? 2.4f : 1.1f);
+            using var borderPen = new Pen(
+                isMonitorListSelected ? Color.FromArgb(255, 165, 55) : isTarget ? Color.FromArgb(80, 180, 255) : Color.FromArgb(95, 95, 95),
+                isMonitorListSelected ? 3.2f : isTarget ? 2.4f : 1.1f);
             using var gridPen = new Pen(Color.FromArgb(54, 54, 54));
             using var labelBrush = new SolidBrush(Color.FromArgb(235, 235, 235));
             using var subBrush = new SolidBrush(Color.FromArgb(170, 170, 170));
@@ -635,12 +628,114 @@ public sealed class MonitorMapForm : Form
             for (var y = screenRect.Top + 60; y < screenRect.Bottom; y += 60)
                 g.DrawLine(gridPen, screenRect.Left, y, screenRect.Right, y);
 
-            DrawMonitorLabel(g, screen, screenRect, i, isTarget, isPrimary, labelBrush, subBrush, targetBrush);
-
             _mappedMonitors.Add(new MappedMonitor(i, screen, screenRect));
         }
     }
 
+
+    private void DrawMonitorIdentityOverlays(Graphics g)
+    {
+        // Draw monitor identity last so thumbnails, saver overlays, and overlapping monitor maps
+        // can never hide the overlay label. The old outside-monitor name text is no longer used.
+        using var font = new Font(Font.FontFamily, 5.6f, FontStyle.Bold);
+        using var subFont = new Font(Font.FontFamily, 6.9f, FontStyle.Regular);
+        using var backgroundBrush = new SolidBrush(Color.FromArgb(220, 18, 18, 18));
+        using var borderPen = new Pen(Color.FromArgb(220, 225, 225, 225), 1.0f);
+
+        foreach (var monitor in _mappedMonitors)
+        {
+            var rect = monitor.MapBounds;
+            if (rect.Width < 20 || rect.Height < 14)
+                continue;
+
+            var status = _monitorScreenSaverManager.GetDisplayStatus(monitor.Screen);
+            var monitorText = $"{UiText.Monitor(monitor.Index + 1)}  {monitor.Screen.DeviceName}";
+            var saverText = BuildMonitorSaverOverlayText(status);
+            var powerIp = GetMonitorPowerControlIp(monitor.Screen);
+            var ipText = string.IsNullOrWhiteSpace(powerIp) ? string.Empty : $"IP: {powerIp}";
+
+            var monitorMeasured = TextRenderer.MeasureText(monitorText, font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding);
+            var saverMeasured = string.IsNullOrEmpty(saverText)
+                ? Size.Empty
+                : TextRenderer.MeasureText(saverText, font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding);
+            var titleWidth = monitorMeasured.Width + (string.IsNullOrEmpty(saverText) ? 0 : saverMeasured.Width);
+            var ipMeasured = string.IsNullOrEmpty(ipText)
+                ? Size.Empty
+                : TextRenderer.MeasureText(ipText, subFont, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding);
+            var contentWidth = Math.Max(titleWidth, ipMeasured.Width);
+            var width = Math.Min(Math.Max(84, contentWidth + 12), Math.Max(1, rect.Width - 8));
+            var line1Height = Math.Max(14, Math.Max(monitorMeasured.Height, saverMeasured.Height) + 2);
+            var line2Height = string.IsNullOrEmpty(ipText) ? 0 : Math.Max(13, ipMeasured.Height + 1);
+            var height = Math.Min(Math.Max(18, line1Height + line2Height + 4), Math.Max(1, rect.Height - 8));
+            var labelRect = new Rectangle(rect.Left + 4, rect.Top + 4, width, height);
+
+            g.FillRectangle(backgroundBrush, labelRect);
+            g.DrawRectangle(borderPen, labelRect);
+
+            var titleLeft = labelRect.Left + 5;
+            var titleTop = labelRect.Top + 2;
+            var titleAvailableWidth = Math.Max(1, labelRect.Width - 10);
+            var monitorRect = new Rectangle(titleLeft, titleTop, titleAvailableWidth, Math.Min(line1Height, Math.Max(1, labelRect.Height - 4)));
+            TextRenderer.DrawText(
+                g,
+                monitorText,
+                font,
+                monitorRect,
+                Color.White,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.PreserveGraphicsClipping);
+
+            if (!string.IsNullOrEmpty(saverText))
+            {
+                var saverX = titleLeft + monitorMeasured.Width;
+                var saverWidth = Math.Max(1, labelRect.Right - 5 - saverX);
+                if (saverWidth > 1)
+                {
+                    var saverRect = new Rectangle(saverX, titleTop, saverWidth, Math.Min(line1Height, Math.Max(1, labelRect.Height - 4)));
+                    TextRenderer.DrawText(
+                        g,
+                        saverText,
+                        font,
+                        saverRect,
+                        GetMonitorSaverOverlayColor(status),
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.PreserveGraphicsClipping);
+                }
+            }
+
+            if (!string.IsNullOrEmpty(ipText) && labelRect.Height > line1Height + 3)
+            {
+                var ipRect = new Rectangle(labelRect.Left + 5, labelRect.Top + 2 + line1Height, Math.Max(1, labelRect.Width - 10), Math.Max(1, labelRect.Height - line1Height - 4));
+                TextRenderer.DrawText(
+                    g,
+                    ipText,
+                    subFont,
+                    ipRect,
+                    Color.FromArgb(205, 225, 255),
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            }
+        }
+    }
+
+    private static string BuildMonitorSaverOverlayText(MonitorScreenSaverManager.MonitorDisplayStatus status)
+    {
+        if (!status.SaverConfigured || status.SaverActive || !status.UntilSaver.HasValue)
+            return string.Empty;
+
+        return $"  Saver: {FormatDurationCompact(status.UntilSaver.Value)}";
+    }
+
+    private static Color GetMonitorSaverOverlayColor(MonitorScreenSaverManager.MonitorDisplayStatus status)
+    {
+        if (!status.UntilSaver.HasValue)
+            return Color.White;
+
+        var remaining = status.UntilSaver.Value;
+        if (remaining <= TimeSpan.FromMinutes(3))
+            return Color.FromArgb(255, 150, 205);
+        if (remaining <= TimeSpan.FromMinutes(10))
+            return Color.FromArgb(255, 220, 80);
+
+        return Color.White;
+    }
 
     private void DrawActiveSaverOverlays(Graphics g)
     {
@@ -704,7 +799,10 @@ public sealed class MonitorMapForm : Form
         if (isPrimary)
             label += $"  [{UiText.PrimaryTag}]";
 
-        var headerText = $"{label}  {screen.DeviceName}";
+        var powerControlIp = GetMonitorPowerControlIp(screen);
+        var headerText = string.IsNullOrWhiteSpace(powerControlIp)
+            ? $"{label}  {screen.DeviceName}"
+            : $"{label}  {screen.DeviceName}  IP: {powerControlIp}";
 
         var status = _monitorScreenSaverManager.GetDisplayStatus(screen);
         var saverText = !status.SaverConfigured
@@ -894,12 +992,21 @@ public sealed class MonitorMapForm : Form
             height);
     }
 
+    private void DrawSideList(Graphics g)
+    {
+        DrawWindowList(g);
+    }
+
     private void DrawWindowList(Graphics g)
     {
         _mappedListItems.Clear();
+        _mappedMonitorListItems.Clear();
         _saveGeometryButtonBounds = Rectangle.Empty;
         _restoreGeometryButtonBounds = Rectangle.Empty;
         _captureButtonBounds = Rectangle.Empty;
+        _monitorListButtonBounds = Rectangle.Empty;
+        _monitorListHorizontalTrackBounds = Rectangle.Empty;
+        _monitorListHorizontalThumbBounds = Rectangle.Empty;
         _settingsButtonBounds = Rectangle.Empty;
 
         if (!_settings.ShowWindowList || _listBounds == Rectangle.Empty)
@@ -923,9 +1030,10 @@ public sealed class MonitorMapForm : Form
         // This makes the list header cleaner and allows larger round icon buttons.
         var buttonSize = 31;
         var buttonGap = 8;
-        var buttonY = Math.Max(HeaderHeight + 4, _listBounds.Top - buttonSize - 7);
+        var buttonY = Math.Max(HeaderHeight + 1, _listBounds.Top - buttonSize - 14);
         _settingsButtonBounds = new Rectangle(_listBounds.Right - buttonGap - buttonSize, buttonY, buttonSize, buttonSize);
-        _captureButtonBounds = new Rectangle(_settingsButtonBounds.Left - buttonGap - buttonSize, buttonY, buttonSize, buttonSize);
+        _monitorListButtonBounds = new Rectangle(_settingsButtonBounds.Left - buttonGap - buttonSize, buttonY, buttonSize, buttonSize);
+        _captureButtonBounds = new Rectangle(_monitorListButtonBounds.Left - buttonGap - buttonSize, buttonY, buttonSize, buttonSize);
         _restoreGeometryButtonBounds = new Rectangle(_captureButtonBounds.Left - buttonGap - buttonSize, buttonY, buttonSize, buttonSize);
         _saveGeometryButtonBounds = new Rectangle(_restoreGeometryButtonBounds.Left - buttonGap - buttonSize, buttonY, buttonSize, buttonSize);
 
@@ -935,12 +1043,20 @@ public sealed class MonitorMapForm : Form
             Math.Max(1, _listBounds.Width - 16),
             headerFont.Height + 2);
 
-        TextRenderer.DrawText(g, UiText.WindowsListHeader(_windows.Count), headerFont, headerTextRect, Color.FromArgb(245, 245, 245), TextFormatFlags.EndEllipsis | TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+        var headerText = _showMonitorList ? UiText.MonitorListHeader(Screen.AllScreens.Length) : UiText.WindowsListHeader(_windows.Count);
+        TextRenderer.DrawText(g, headerText, headerFont, headerTextRect, Color.FromArgb(245, 245, 245), TextFormatFlags.EndEllipsis | TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
 
         DrawRoundIconButton(g, _saveGeometryButtonBounds, "save");
         DrawRoundIconButton(g, _restoreGeometryButtonBounds, "restore");
         DrawRoundIconButton(g, _captureButtonBounds, "camera");
+        DrawRoundIconButton(g, _monitorListButtonBounds, "monitor", _showMonitorList);
         DrawRoundIconButton(g, _settingsButtonBounds, "settings");
+
+        if (_showMonitorList)
+        {
+            DrawMonitorListContent(g, listFont, headerHeight);
+            return;
+        }
 
         var visibleRows = Math.Max(1, (_listBounds.Height - headerHeight - 36) / rowHeight);
         EnsureListSelectionVisible(visibleRows);
@@ -1008,9 +1124,9 @@ public sealed class MonitorMapForm : Form
         // especially with high DPI and fractional row calculations. Paint a small safety band.
         var cleanupBand = new Rectangle(
             _listBounds.Left + 1,
-            Math.Max(_listBounds.Top + headerHeight + 1, _listBounds.Bottom - 24),
+            Math.Max(_listBounds.Top + headerHeight + 1, _listBounds.Bottom - 22),
             Math.Max(1, _listBounds.Width - 2),
-            23);
+            21);
         using (var cleanupBrush = new SolidBrush(Color.FromArgb(30, 30, 30)))
         {
             g.FillRectangle(cleanupBrush, cleanupBand);
@@ -1019,17 +1135,224 @@ public sealed class MonitorMapForm : Form
         {
             g.DrawRectangle(borderPen2, _listBounds);
         }
+
     }
 
-    private void DrawRoundIconButton(Graphics g, Rectangle bounds, string kind)
+    private int GetMonitorListContentWidth()
+    {
+        // Monitor number, power, control, IP, remaining time, saver.
+        return 38 + 50 + 50 + 112 + 70 + 82;
+    }
+
+    private int GetMonitorListViewportWidth()
+    {
+        return Math.Max(1, _listBounds.Width - 2);
+    }
+
+    private int GetMonitorListHorizontalMaxOffset()
+    {
+        return Math.Max(0, GetMonitorListContentWidth() - GetMonitorListViewportWidth());
+    }
+
+    private void DrawMonitorListContent(Graphics g, Font listFont, int headerHeight)
+    {
+        var rowHeight = Math.Max(44, (int)Math.Round(Math.Clamp(listFont.Size, 5.5f, 20.0f) * 2.45f) + 18);
+        var gridHeaderHeight = Math.Max(22, (int)Math.Round(Math.Clamp(listFont.Size, 5.5f, 20.0f) * 1.95f));
+        var screens = Screen.AllScreens;
+        var visibleRows = Math.Max(1, (_listBounds.Height - headerHeight - gridHeaderHeight - 40) / rowHeight);
+        _listScrollOffset = Math.Clamp(_listScrollOffset, 0, Math.Max(0, screens.Length - visibleRows));
+        _monitorListHorizontalOffset = Math.Clamp(_monitorListHorizontalOffset, 0, GetMonitorListHorizontalMaxOffset());
+
+        var contentClip = new Rectangle(
+            _listBounds.Left + 1,
+            _listBounds.Top + headerHeight + 1,
+            Math.Max(1, _listBounds.Width - 2),
+            Math.Max(1, _listBounds.Height - headerHeight - 30));
+
+        var oldClip = g.Save();
+        g.SetClip(contentClip);
+
+        var headerRect = new Rectangle(_listBounds.Left + 1, _listBounds.Top + headerHeight + 1, _listBounds.Width - 2, gridHeaderHeight);
+        using (var headerBack = new SolidBrush(Color.FromArgb(44, 44, 48)))
+        using (var headerPen = new Pen(Color.FromArgb(78, 78, 86)))
+        using (var headerFont = new Font(listFont.FontFamily, Math.Max(7f, listFont.Size - 1.0f), FontStyle.Bold))
+        {
+            g.FillRectangle(headerBack, headerRect);
+            g.DrawRectangle(headerPen, headerRect);
+            DrawMonitorListColumns(g, headerRect, headerFont, drawValues: false, null, null);
+        }
+
+        var y = headerRect.Bottom;
+        for (var row = 0; row < visibleRows; row++)
+        {
+            var index = _listScrollOffset + row;
+            if (index < 0 || index >= screens.Length)
+                break;
+
+            var screen = screens[index];
+            var rowRect = new Rectangle(_listBounds.Left + 1, y, _listBounds.Width - 2, rowHeight - 1);
+            if (rowRect.Bottom > contentClip.Bottom)
+                break;
+
+            var mappedMonitor = _mappedMonitors.FirstOrDefault(m => string.Equals(m.Screen.DeviceName, screen.DeviceName, StringComparison.OrdinalIgnoreCase))
+                ?? new MappedMonitor(index, screen, Rectangle.Empty);
+            var status = _monitorScreenSaverManager.GetDisplayStatus(screen);
+
+            using var rowBrush = new SolidBrush(index % 2 == 0 ? Color.FromArgb(38, 38, 38) : Color.FromArgb(33, 33, 33));
+            using var rowPen = new Pen(Color.FromArgb(58, 58, 58));
+            var listSelected = index == _selectedMonitorListIndex;
+            if (listSelected)
+            {
+                using var selectedBrush = new SolidBrush(Color.FromArgb(82, 60, 32));
+                using var selectedPen = new Pen(Color.FromArgb(255, 165, 55), 1.6f);
+                g.FillRectangle(selectedBrush, rowRect);
+                g.DrawRectangle(selectedPen, rowRect);
+            }
+            else
+            {
+                g.FillRectangle(rowBrush, rowRect);
+                g.DrawRectangle(rowPen, rowRect);
+            }
+            DrawMonitorListColumns(g, rowRect, listFont, drawValues: true, mappedMonitor, status);
+            _mappedMonitorListItems.Add(new MappedMonitorListItem(index, mappedMonitor, rowRect));
+            y += rowHeight;
+        }
+
+        g.Restore(oldClip);
+
+        var horizontalMaxOffset = GetMonitorListHorizontalMaxOffset();
+
+        var cleanupBand = new Rectangle(
+            _listBounds.Left + 1,
+            Math.Max(_listBounds.Top + headerHeight + 1, _listBounds.Bottom - 22),
+            Math.Max(1, _listBounds.Width - 2),
+            21);
+        using (var cleanupBrush = new SolidBrush(Color.FromArgb(30, 30, 30)))
+        {
+            g.FillRectangle(cleanupBrush, cleanupBand);
+        }
+        using (var borderPen2 = new Pen(Color.FromArgb(80, 80, 80)))
+        {
+            g.DrawRectangle(borderPen2, _listBounds);
+        }
+
+        _monitorListHorizontalTrackBounds = Rectangle.Empty;
+        _monitorListHorizontalThumbBounds = Rectangle.Empty;
+        if (horizontalMaxOffset > 0)
+        {
+            var trackRect = new Rectangle(_listBounds.Left + 2, _listBounds.Bottom - 14, Math.Max(24, _listBounds.Width - 4), 8);
+            using var trackBrush = new SolidBrush(Color.FromArgb(52, 52, 56));
+            using var trackPen = new Pen(Color.FromArgb(82, 82, 88));
+            g.FillRectangle(trackBrush, trackRect);
+            g.DrawRectangle(trackPen, trackRect);
+
+            var viewport = GetMonitorListViewportWidth();
+            var content = GetMonitorListContentWidth();
+            var thumbWidth = Math.Max(28, (int)Math.Round(trackRect.Width * (viewport / (float)content)));
+            thumbWidth = Math.Min(trackRect.Width, thumbWidth);
+            var thumbTravel = Math.Max(0, trackRect.Width - thumbWidth);
+            var thumbX = trackRect.Left + (horizontalMaxOffset <= 0 ? 0 : (int)Math.Round((_monitorListHorizontalOffset / (float)horizontalMaxOffset) * thumbTravel));
+            var thumbRect = new Rectangle(thumbX, trackRect.Top, thumbWidth, trackRect.Height);
+            using var thumbBrush = new SolidBrush(Color.FromArgb(128, 176, 224));
+            using var thumbPen = new Pen(Color.FromArgb(188, 214, 244));
+            g.FillRectangle(thumbBrush, thumbRect);
+            g.DrawRectangle(thumbPen, thumbRect);
+            _monitorListHorizontalTrackBounds = trackRect;
+            _monitorListHorizontalThumbBounds = thumbRect;
+        }
+    }
+
+    private void DrawMonitorListColumns(Graphics g, Rectangle rowRect, Font font, bool drawValues, MappedMonitor? monitor, MonitorScreenSaverManager.MonitorDisplayStatus? status)
+    {
+        const int monitorWidth = 38;
+        const int stateWidth = 50;
+        const int controlWidth = 50;
+        const int ipWidth = 112;
+        const int remainWidth = 70;
+        const int saverWidth = 82;
+
+        // No extra cell padding: columns start at the panel edge and touch each other.
+        var x = rowRect.Left - _monitorListHorizontalOffset;
+        var monitorRect = new Rectangle(x, rowRect.Top, monitorWidth, rowRect.Height); x += monitorWidth;
+        var stateRect = new Rectangle(x, rowRect.Top, stateWidth, rowRect.Height); x += stateWidth;
+        var controlRect = new Rectangle(x, rowRect.Top, controlWidth, rowRect.Height); x += controlWidth;
+        var ipRect = new Rectangle(x, rowRect.Top, ipWidth, rowRect.Height); x += ipWidth;
+        var remainRect = new Rectangle(x, rowRect.Top, remainWidth, rowRect.Height); x += remainWidth;
+        var saverRect = new Rectangle(x, rowRect.Top, saverWidth, rowRect.Height);
+
+        if (!drawValues)
+        {
+            var headerFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
+            TextRenderer.DrawText(g, UiText.MonitorGridNameHeader, font, monitorRect, Color.FromArgb(210, 210, 215), headerFlags);
+            TextRenderer.DrawText(g, UiText.MonitorGridPowerHeader, font, stateRect, Color.FromArgb(210, 210, 215), headerFlags);
+            TextRenderer.DrawText(g, UiText.MonitorGridControlHeader, font, controlRect, Color.FromArgb(210, 210, 215), headerFlags);
+            TextRenderer.DrawText(g, UiText.MonitorGridIpHeader, font, ipRect, Color.FromArgb(210, 210, 215), headerFlags);
+            TextRenderer.DrawText(g, UiText.MonitorGridRemainingHeader, font, remainRect, Color.FromArgb(210, 210, 215), headerFlags);
+            TextRenderer.DrawText(g, UiText.MonitorGridSaverHeader, font, saverRect, Color.FromArgb(210, 210, 215), headerFlags);
+            return;
+        }
+
+        if (monitor is null || status is null)
+            return;
+
+        var screen = monitor.Screen;
+        var powerOn = _monitorScreenSaverManager.IsMonitorPowerOn(screen);
+        var powerControlEnabled = GetMonitorPowerControlEnabled(monitor);
+        var powerIp = GetMonitorPowerControlIp(screen);
+        var remainText = !status.SaverConfigured
+            ? "-"
+            : status.SaverActive
+                ? (UiText.IsJapanese ? "動作中" : "Active")
+                : status.UntilSaver.HasValue ? FormatDurationCompact(status.UntilSaver.Value) : "-";
+        var saverText = SaverKindDisplayName(GetMonitorSaverKind(monitor));
+        var monitorNumberText = (monitor.Index + 1).ToString();
+
+        var centerFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
+        var leftFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
+
+        TextRenderer.DrawText(g, monitorNumberText, font, monitorRect, Color.FromArgb(235, 235, 235), centerFlags);
+
+        DrawTinyCheckbox(g, stateRect.Left + 1, rowRect.Top + (rowRect.Height - 12) / 2, powerOn, powerOn ? Color.FromArgb(120, 195, 130) : Color.FromArgb(78, 78, 78));
+        DrawTinyCheckbox(g, controlRect.Left + 1, rowRect.Top + (rowRect.Height - 12) / 2, powerControlEnabled, powerControlEnabled ? Color.FromArgb(120, 190, 250) : Color.FromArgb(78, 78, 78));
+
+        var stateTextRect = new Rectangle(stateRect.Left + 14, stateRect.Top, Math.Max(1, stateRect.Width - 14), stateRect.Height);
+        var controlTextRect = new Rectangle(controlRect.Left + 14, controlRect.Top, Math.Max(1, controlRect.Width - 14), controlRect.Height);
+        TextRenderer.DrawText(g, powerOn ? "On" : "Off", font, stateTextRect, powerOn ? Color.FromArgb(165, 245, 170) : Color.FromArgb(190, 190, 190), leftFlags);
+        TextRenderer.DrawText(g, powerControlEnabled ? "On" : "Off", font, controlTextRect, powerControlEnabled ? Color.FromArgb(170, 225, 255) : Color.FromArgb(190, 190, 190), leftFlags);
+        TextRenderer.DrawText(g, string.IsNullOrWhiteSpace(powerIp) ? "-" : powerIp, font, ipRect, Color.FromArgb(205, 225, 255), leftFlags);
+        TextRenderer.DrawText(g, remainText, font, remainRect, status.SaverActive ? Color.FromArgb(255, 186, 216) : Color.FromArgb(196, 222, 255), centerFlags);
+        TextRenderer.DrawText(g, saverText, font, saverRect, Color.FromArgb(215, 215, 215), leftFlags);
+    }
+
+    private void DrawTinyCheckbox(Graphics g, int x, int y, bool checkedState, Color accent)
+    {
+        var box = new Rectangle(x, y, 11, 11);
+        using var borderPen = new Pen(Color.FromArgb(188, 188, 195));
+        using var fillBrush = new SolidBrush(Color.FromArgb(34, 34, 36));
+        g.FillRectangle(fillBrush, box);
+        g.DrawRectangle(borderPen, box);
+
+        if (!checkedState)
+            return;
+
+        using var checkPen = new Pen(accent, 1.8f);
+        g.DrawLines(checkPen, new[]
+        {
+            new Point(box.Left + 2, box.Top + 6),
+            new Point(box.Left + 5, box.Bottom - 2),
+            new Point(box.Right - 2, box.Top + 2)
+        });
+    }
+
+    private void DrawRoundIconButton(Graphics g, Rectangle bounds, string kind, bool active = false)
     {
         if (bounds == Rectangle.Empty)
             return;
 
-        using var circleBrush = new SolidBrush(Color.FromArgb(54, 54, 58));
-        using var borderPen = new Pen(Color.FromArgb(130, 130, 138), 1.1f);
-        using var iconPen = new Pen(Color.FromArgb(232, 232, 238), 1.7f);
-        using var iconBrush = new SolidBrush(Color.FromArgb(232, 232, 238));
+        using var circleBrush = new SolidBrush(active ? Color.FromArgb(78, 92, 118) : Color.FromArgb(54, 54, 58));
+        using var borderPen = new Pen(active ? Color.FromArgb(190, 215, 255) : Color.FromArgb(130, 130, 138), active ? 1.5f : 1.1f);
+        using var iconPen = new Pen(active ? Color.FromArgb(250, 250, 255) : Color.FromArgb(232, 232, 238), 1.7f);
+        using var iconBrush = new SolidBrush(active ? Color.FromArgb(250, 250, 255) : Color.FromArgb(232, 232, 238));
 
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.FillEllipse(circleBrush, bounds);
@@ -1061,6 +1384,14 @@ public sealed class MonitorMapForm : Form
             g.FillRectangle(iconBrush, body.Left + 4, body.Top - 4, 8, 4);
             g.DrawEllipse(iconPen, cx - 5, cy - 2, 10, 10);
         }
+        else if (kind == "monitor")
+        {
+            var body = new Rectangle(bounds.Left + 6, bounds.Top + 9, bounds.Width - 12, bounds.Height - 15);
+            g.DrawRectangle(iconPen, body);
+            g.DrawLine(iconPen, body.Left, body.Bottom + 1, body.Right, body.Bottom + 1);
+            g.DrawLine(iconPen, cx - 5, body.Bottom + 2, cx + 5, body.Bottom + 2);
+            g.DrawLine(iconPen, cx, body.Bottom + 2, cx, body.Bottom + 5);
+        }
         else if (kind == "settings")
         {
             // Simple gear: outer teeth + inner circle.
@@ -1085,14 +1416,17 @@ public sealed class MonitorMapForm : Form
 
     private Font CreateWindowListFont()
     {
-        var size = Math.Clamp(_settings.WindowListFontSize, 7.0f, 22.0f);
+        var size = Math.Clamp(_settings.WindowListFontSize - 2.0f, 5.5f, 20.0f);
         return new Font("Segoe UI", size, FontStyle.Regular);
     }
 
     private int GetListRowHeight()
     {
         var size = Math.Clamp(_settings.WindowListFontSize, 7.0f, 22.0f);
-        return Math.Max(24, (int)Math.Round(size * 3.25f));
+        // The window list intentionally has two lines: title and process name/status.
+        // v0.90: add about 10pt (~13px) more vertical room so the second line is fully
+        // visible even with high-DPI text metrics. Keep the text size itself unchanged.
+        return Math.Max(47, (int)Math.Round(size * 3.25f) + 21);
     }
 
     private int GetListHeaderHeight()
@@ -1154,6 +1488,9 @@ public sealed class MonitorMapForm : Form
         if (TryHandleListButtonClick(e.Location))
             return;
 
+        if (TrySelectMonitorListItem(e.Location))
+            return;
+
         if (TrySelectListItem(e.Location, summon: false))
             return;
 
@@ -1173,22 +1510,38 @@ public sealed class MonitorMapForm : Form
         if (e.Button != MouseButtons.Left)
             return;
 
+        if (TryToggleMonitorListItemPower(e.Location))
+            return;
+
         if (TrySelectListItem(e.Location, summon: true))
             return;
+
+        var monitor = _mappedMonitors.LastOrDefault(m => m.MapBounds.Contains(e.Location));
+        if (monitor is not null && _monitorScreenSaverManager.HasPowerEndpoint(monitor.Screen))
+        {
+            // A monitor-map double click is a manual power toggle even when a window
+            // thumbnail occupies that point. Single click remains the window summon action.
+            var turnOn = !_monitorScreenSaverManager.IsMonitorPowerOn(monitor.Screen);
+            if (turnOn && _monitorScreenSaverManager.IsSaverActive(monitor.Screen))
+                _monitorScreenSaverManager.DismissSaver(monitor.Screen, requestPowerOn: false);
+
+            RequestMonitorPower(monitor, turnOn ? "on" : "off");
+            return;
+        }
 
         if (FindMappedWindowAt(e.Location) is not null)
             return;
 
-        var monitor = _mappedMonitors.LastOrDefault(m => m.MapBounds.Contains(e.Location));
         if (monitor is null)
             return;
 
-        if (!_monitorScreenSaverManager.IsSaverActive(monitor.Screen))
-            return;
-
-        _monitorScreenSaverManager.DismissSaver(monitor.Screen, requestPowerOn: true);
-        _statusMessage = UiText.SaverDismissedAndPowerOnSent(monitor.Index + 1);
-        Invalidate();
+        // Preserve the previous saver-dismiss behavior when no Tapo IP is assigned.
+        if (_monitorScreenSaverManager.IsSaverActive(monitor.Screen))
+        {
+            _monitorScreenSaverManager.DismissSaver(monitor.Screen, requestPowerOn: false);
+            _statusMessage = UiText.SaverDismissed(monitor.Index + 1);
+            Invalidate();
+        }
     }
 
     private void OnMouseWheel(object? sender, MouseEventArgs e)
@@ -1202,15 +1555,79 @@ public sealed class MonitorMapForm : Form
             return;
         }
 
-        var visibleRows = Math.Max(1, (_listBounds.Height - GetListHeaderHeight() - 36) / GetListRowHeight());
+        if (_showMonitorList && ((ModifierKeys & Keys.Shift) == Keys.Shift || _monitorListHorizontalTrackBounds.Contains(e.Location)))
+        {
+            var xDelta = e.Delta > 0 ? -36 : 36;
+            _monitorListHorizontalOffset = Math.Clamp(_monitorListHorizontalOffset + xDelta, 0, GetMonitorListHorizontalMaxOffset());
+            Invalidate();
+            return;
+        }
+
+        var visibleRows = _showMonitorList
+            ? Math.Max(1, (_listBounds.Height - GetListHeaderHeight() - Math.Max(22, (int)Math.Round(Math.Clamp(_settings.WindowListFontSize - 2.0f, 5.5f, 20.0f) * 1.95f)) - 36) / Math.Max(33, (int)Math.Round(Math.Clamp(_settings.WindowListFontSize - 2.0f, 5.5f, 20.0f) * 2.45f) + 7))
+            : Math.Max(1, (_listBounds.Height - GetListHeaderHeight() - 36) / GetListRowHeight());
+        var itemCount = _showMonitorList ? Screen.AllScreens.Length : _windows.Count;
         var delta = e.Delta > 0 ? -3 : 3;
-        _listScrollOffset = Math.Clamp(_listScrollOffset + delta, 0, Math.Max(0, _windows.Count - visibleRows));
+        _listScrollOffset = Math.Clamp(_listScrollOffset + delta, 0, Math.Max(0, itemCount - visibleRows));
         Invalidate();
+    }
+
+    private void OnMouseDown(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left || !_showMonitorList || _monitorListHorizontalTrackBounds == Rectangle.Empty)
+            return;
+
+        if (_monitorListHorizontalThumbBounds.Contains(e.Location))
+        {
+            _monitorListHorizontalDragging = true;
+            _monitorListHorizontalDragStartX = e.X;
+            _monitorListHorizontalDragStartOffset = _monitorListHorizontalOffset;
+            Capture = true;
+            return;
+        }
+
+        if (_monitorListHorizontalTrackBounds.Contains(e.Location))
+        {
+            var maxOffset = GetMonitorListHorizontalMaxOffset();
+            if (maxOffset <= 0)
+                return;
+
+            var track = _monitorListHorizontalTrackBounds;
+            var thumbWidth = Math.Max(1, _monitorListHorizontalThumbBounds.Width);
+            var travel = Math.Max(1, track.Width - thumbWidth);
+            var desiredThumbLeft = Math.Clamp(e.X - thumbWidth / 2, track.Left, track.Right - thumbWidth);
+            var ratio = (desiredThumbLeft - track.Left) / (float)travel;
+            _monitorListHorizontalOffset = Math.Clamp((int)Math.Round(ratio * maxOffset), 0, maxOffset);
+            Invalidate();
+        }
+    }
+
+    private void OnMouseUp(object? sender, MouseEventArgs e)
+    {
+        if (!_monitorListHorizontalDragging)
+            return;
+
+        _monitorListHorizontalDragging = false;
+        Capture = false;
     }
 
     private void OnMouseMove(object? sender, MouseEventArgs e)
     {
+        if (_monitorListHorizontalDragging)
+        {
+            var maxOffset = GetMonitorListHorizontalMaxOffset();
+            var trackTravel = Math.Max(1, _monitorListHorizontalTrackBounds.Width - _monitorListHorizontalThumbBounds.Width);
+            var deltaPixels = e.X - _monitorListHorizontalDragStartX;
+            var deltaOffset = (int)Math.Round(deltaPixels * (maxOffset / (float)trackTravel));
+            _monitorListHorizontalOffset = Math.Clamp(_monitorListHorizontalDragStartOffset + deltaOffset, 0, maxOffset);
+            Invalidate();
+            return;
+        }
+
         if (UpdateIconToolTip(e.Location))
+            return;
+
+        if (TryHoverMonitorListItem(e.Location))
             return;
 
         if (TrySelectListItem(e.Location, summon: false, hoverOnly: true))
@@ -1243,6 +1660,8 @@ public sealed class MonitorMapForm : Form
             text = UiText.TooltipRestoreLayout;
         else if (_captureButtonBounds.Contains(location))
             text = UiText.TooltipScreenshot;
+        else if (_monitorListButtonBounds.Contains(location))
+            text = UiText.TooltipMonitorList;
         else if (_settingsButtonBounds.Contains(location))
             text = UiText.TooltipSettings;
 
@@ -1272,6 +1691,29 @@ public sealed class MonitorMapForm : Form
         if (_captureButtonBounds.Contains(location))
         {
             CaptureScreenshot();
+            return true;
+        }
+
+        if (_monitorListButtonBounds.Contains(location))
+        {
+            _showMonitorList = !_showMonitorList;
+            _listScrollOffset = 0;
+            _monitorListHorizontalOffset = 0;
+
+            if (_showMonitorList)
+            {
+                // Switching away from the window list must also remove its orange selection/hover.
+                _selectedIndex = -1;
+                ClearHover();
+            }
+            else
+            {
+                // Switching back to windows must remove the monitor-list orange frame.
+                _selectedMonitorListIndex = -1;
+            }
+
+            _statusMessage = _showMonitorList ? UiText.MonitorListShown : UiText.WindowListShown;
+            Invalidate();
             return true;
         }
 
@@ -1408,10 +1850,93 @@ public sealed class MonitorMapForm : Form
         }
     }
 
+    private bool TryToggleMonitorListItemPower(Point location)
+    {
+        if (!_showMonitorList || !_settings.ShowWindowList || _listBounds == Rectangle.Empty)
+            return false;
+
+        foreach (var item in _mappedMonitorListItems)
+        {
+            if (!item.Bounds.Contains(location))
+                continue;
+
+            var monitor = item.Monitor;
+            if (!_monitorScreenSaverManager.HasPowerEndpoint(monitor.Screen))
+            {
+                _statusMessage = UiText.ManualMonitorPowerUnavailable(monitor.Index + 1);
+                Invalidate();
+                return true;
+            }
+
+            var turnOn = !_monitorScreenSaverManager.IsMonitorPowerOn(monitor.Screen);
+            if (turnOn && _monitorScreenSaverManager.IsSaverActive(monitor.Screen))
+                _monitorScreenSaverManager.DismissSaver(monitor.Screen, requestPowerOn: false);
+
+            RequestMonitorPower(monitor, turnOn ? "on" : "off");
+            return true;
+        }
+
+        return _listBounds.Contains(location);
+    }
+
+    private bool TrySelectMonitorListItem(Point location)
+    {
+        if (!_showMonitorList || !_settings.ShowWindowList || _listBounds == Rectangle.Empty)
+            return false;
+
+        // Single click no longer pins the orange monitor frame. Hover owns that visual state,
+        // matching the window-list behavior. Double click is still handled separately for power.
+        foreach (var item in _mappedMonitorListItems)
+        {
+            if (!item.Bounds.Contains(location))
+                continue;
+
+            _statusMessage = UiText.IsJapanese
+                ? $"モニター {item.Index + 1}"
+                : $"Monitor {item.Index + 1}";
+            return true;
+        }
+
+        return _listBounds.Contains(location);
+    }
+
+    private bool TryHoverMonitorListItem(Point location)
+    {
+        if (!_showMonitorList || !_settings.ShowWindowList || _listBounds == Rectangle.Empty)
+            return false;
+
+        foreach (var item in _mappedMonitorListItems)
+        {
+            if (!item.Bounds.Contains(location))
+                continue;
+
+            if (_selectedMonitorListIndex != item.Index)
+            {
+                _selectedMonitorListIndex = item.Index;
+                _statusMessage = UiText.IsJapanese
+                    ? $"モニター {item.Index + 1}"
+                    : $"Monitor {item.Index + 1}";
+                Invalidate();
+            }
+            return true;
+        }
+
+        if (_selectedMonitorListIndex >= 0)
+        {
+            _selectedMonitorListIndex = -1;
+            Invalidate();
+        }
+
+        return _listBounds.Contains(location);
+    }
+
     private bool TrySelectListItem(Point location, bool summon, bool hoverOnly = false)
     {
         if (!_settings.ShowWindowList || _listBounds == Rectangle.Empty)
             return false;
+
+        if (_showMonitorList)
+            return _listBounds.Contains(location);
 
         foreach (var item in _mappedListItems)
         {
@@ -1558,13 +2083,19 @@ public sealed class MonitorMapForm : Form
 
         if (!string.IsNullOrWhiteSpace(powerIp))
         {
-            var powerOnItem = CreateDarkMenuItem(UiText.ManualMonitorPowerOn);
-            powerOnItem.Click += (_, _) => RequestMonitorPower(monitor, "on");
-            menu.Items.Add(powerOnItem);
-
-            var powerOffItem = CreateDarkMenuItem(UiText.ManualMonitorPowerOff);
-            powerOffItem.Click += (_, _) => RequestMonitorPower(monitor, "off");
-            menu.Items.Add(powerOffItem);
+            var powerStateItem = CreateDarkMenuItem(UiText.MonitorPowerState);
+            powerStateItem.Checked = _monitorScreenSaverManager.IsMonitorPowerOn(monitor.Screen);
+            powerStateItem.Click += (_, _) =>
+            {
+                // The displayed check is the operation source of truth for this click:
+                // checked (On) -> send Off and clear the check, unchecked (Off) -> send On and check it.
+                var turnOn = !powerStateItem.Checked;
+                powerStateItem.Checked = turnOn;
+                if (turnOn && _monitorScreenSaverManager.IsSaverActive(monitor.Screen))
+                    _monitorScreenSaverManager.DismissSaver(monitor.Screen, requestPowerOn: false);
+                RequestMonitorPower(monitor, turnOn ? "on" : "off");
+            };
+            menu.Items.Add(powerStateItem);
             menu.Items.Add(new ToolStripSeparator());
         }
 
@@ -1750,8 +2281,13 @@ public sealed class MonitorMapForm : Form
 
     private string GetMonitorPowerControlIp(MappedMonitor monitor)
     {
+        return GetMonitorPowerControlIp(monitor.Screen);
+    }
+
+    private string GetMonitorPowerControlIp(Screen screen)
+    {
         _settings.MonitorPowerControlIpByMonitor ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var key = MonitorScreenSaverManager.GetScreenKey(monitor.Screen);
+        var key = MonitorScreenSaverManager.GetScreenKey(screen);
         return _settings.MonitorPowerControlIpByMonitor.TryGetValue(key, out var ip) ? ip?.Trim() ?? string.Empty : string.Empty;
     }
 
@@ -1773,6 +2309,26 @@ public sealed class MonitorMapForm : Form
         {
             _logger.Error("Failed to toggle monitor power control.", ex);
         }
+    }
+
+
+    private void OnMonitorPowerStateChanged(string screenKey, bool isOn)
+    {
+        if (IsDisposed)
+            return;
+
+        void Refresh()
+        {
+            if (IsDisposed)
+                return;
+            _lastSaverVisualStates.Clear();
+            Invalidate();
+        }
+
+        if (InvokeRequired)
+            BeginInvoke((Action)Refresh);
+        else
+            Refresh();
     }
 
 
@@ -2266,7 +2822,7 @@ public sealed class MonitorMapForm : Form
 
     private void EnsureListSelectionVisible()
     {
-        if (_listBounds == Rectangle.Empty)
+        if (_listBounds == Rectangle.Empty || _showMonitorList)
             return;
 
         var visibleRows = Math.Max(1, (_listBounds.Height - GetListHeaderHeight() - 36) / GetListRowHeight());
@@ -2275,7 +2831,7 @@ public sealed class MonitorMapForm : Form
 
     private void EnsureListSelectionVisible(int visibleRows)
     {
-        if (_selectedIndex < 0 || _windows.Count == 0)
+        if (_showMonitorList || _selectedIndex < 0 || _windows.Count == 0)
             return;
 
         if (_selectedIndex < _listScrollOffset)
@@ -2346,6 +2902,7 @@ public sealed class MonitorMapForm : Form
     private sealed record MappedWindow(WindowInfo Window, Rectangle MapBounds);
     private sealed record MappedMonitor(int Index, Screen Screen, Rectangle MapBounds);
     private sealed record MappedListItem(int Index, WindowInfo Window, Rectangle Bounds);
+    private sealed record MappedMonitorListItem(int Index, MappedMonitor Monitor, Rectangle Bounds);
 
     private sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
     {

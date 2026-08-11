@@ -2,6 +2,8 @@
 
 public sealed class MonitorScreenSaverManager : IDisposable
 {
+    public event Action<string, bool>? PowerStateChanged;
+
     private static readonly TimeSpan MediaCheckInterval = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan MediaCheckLookAhead = TimeSpan.FromSeconds(12);
 
@@ -19,6 +21,7 @@ public sealed class MonitorScreenSaverManager : IDisposable
     private readonly HashSet<string> _poweredOffScreens = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _powerRequestsInFlight = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTime> _lastPowerAttemptUtc = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _lastPowerAttemptState = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _desiredPowerState = new(StringComparer.OrdinalIgnoreCase);
     private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(5) };
     private readonly SynchronizationContext _uiContext;
@@ -517,6 +520,7 @@ public sealed class MonitorScreenSaverManager : IDisposable
             _saverStartedUtc[key] = startedUtc;
             _poweredOffScreens.Remove(key);
             _lastPowerAttemptUtc.Remove(key);
+            _lastPowerAttemptState.Remove(key);
             _desiredPowerState.Remove(key);
 
             if (IsPowerControlConfigured(key))
@@ -551,6 +555,7 @@ public sealed class MonitorScreenSaverManager : IDisposable
         _saverStartedUtc.Remove(key);
         _powerOffDueUtc.Remove(key);
         _lastPowerAttemptUtc.Remove(key);
+        _lastPowerAttemptState.Remove(key);
         if (!_active.TryGetValue(key, out var form))
             return;
 
@@ -681,6 +686,22 @@ public sealed class MonitorScreenSaverManager : IDisposable
                !string.IsNullOrWhiteSpace(_settings.TapoControlUrl);
     }
 
+    public bool HasPowerEndpoint(Screen screen)
+    {
+        if (_disposed || screen is null)
+            return false;
+
+        return HasPowerEndpoint(GetScreenKey(screen));
+    }
+
+    public bool IsMonitorPowerOn(Screen screen)
+    {
+        if (screen is null)
+            return true;
+
+        return !_poweredOffScreens.Contains(GetScreenKey(screen));
+    }
+
     public bool RequestPowerState(Screen screen, string state)
     {
         if (_disposed || screen is null)
@@ -704,25 +725,31 @@ public sealed class MonitorScreenSaverManager : IDisposable
         if (_disposed)
             return;
 
+        var endpointAvailable = HasPowerEndpoint(key);
+        if ((requirePowerControlEnabled && !IsPowerControlConfigured(key)) || !endpointAvailable)
+            return;
+
+        // Only a request that is currently allowed may replace the desired state.
+        // This prevents a mouse-driven automatic On/Off from being replayed after
+        // the per-monitor automatic power-control checkbox has been disabled.
         _desiredPowerState[key] = state;
         if (_powerRequestsInFlight.Contains(key))
             return;
 
-        var endpointAvailable = HasPowerEndpoint(key);
-        if ((state == "off" && requirePowerControlEnabled && !IsPowerControlConfigured(key)) || !endpointAvailable)
-        {
-            if (state == "on" && !endpointAvailable)
-                _poweredOffScreens.Remove(key);
-            return;
-        }
-
         var now = DateTime.UtcNow;
         // While the screen saver remains active, repeat the Off command once per minute.
         // This also recovers from a missed request or a device that was temporarily unreachable.
-        if (state == "off" && _lastPowerAttemptUtc.TryGetValue(key, out var lastAttempt) && now - lastAttempt < TimeSpan.FromMinutes(1))
+        if (state == "off" &&
+            _lastPowerAttemptState.TryGetValue(key, out var lastAttemptState) &&
+            string.Equals(lastAttemptState, "off", StringComparison.OrdinalIgnoreCase) &&
+            _lastPowerAttemptUtc.TryGetValue(key, out var lastAttempt) &&
+            now - lastAttempt < TimeSpan.FromMinutes(1))
+        {
             return;
+        }
 
         _lastPowerAttemptUtc[key] = now;
+        _lastPowerAttemptState[key] = state;
         _powerRequestsInFlight.Add(key);
         _ = SendPowerRequestAsync(key, state);
     }
@@ -754,6 +781,7 @@ public sealed class MonitorScreenSaverManager : IDisposable
                 _poweredOffScreens.Remove(key);
             }
 
+            PowerStateChanged?.Invoke(key, state == "on");
             _logger.Info($"Tapo power request succeeded. screen=\"{key}\" ip=\"{ip}\" state={state}");
         }
         catch (Exception ex)
